@@ -35,12 +35,12 @@ app.get('/', (_req, res) => {
     name: 'Achei Unochapecó API',
     status: 'online',
     version: '1.0.0',
-    documentation: '/api',
+    documentation: '/api/v1',
   });
 });
 
 // Main API routes
-app.use('/api', apiRoutes);
+app.use('/api/v1', apiRoutes);
 
 // Global Error Handler
 app.use(errorMiddleware);
@@ -48,7 +48,7 @@ app.use(errorMiddleware);
 if (process.env.NODE_ENV !== 'test') {
   app.listen(PORT, () => {
     console.log(`🚀 Servidor Achei Unochapecó rodando em http://localhost:${PORT}`);
-    console.log(`📡 Endpoints disponíveis em http://localhost:${PORT}/api`);
+    console.log(`📡 Endpoints disponíveis em http://localhost:${PORT}/api/v1`);
   });
 }
 

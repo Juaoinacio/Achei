@@ -78,7 +78,7 @@ Achei/
 cd backend
 npm run dev
 ```
-> Disponível em: `http://localhost:3333`
+> Disponível em: `http://localhost:3333` (Endpoints em `/api/v1`)
 
 ### 2. Frontend:
 ```bash

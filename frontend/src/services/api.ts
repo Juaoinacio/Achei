@@ -1,6 +1,6 @@
 import { CampusBlock, Category, Course, FeedResponse, Hint, Item, ItemStatus } from '../types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api/v1';
 
 function getHeaders(customHeaders: Record<string, string> = {}): HeadersInit {
   const headers: Record<string, string> = {

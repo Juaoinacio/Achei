@@ -23,7 +23,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'auth-login',
     method: 'POST',
-    path: '/api/auth/login',
+    path: '/api/v1/auth/login',
     category: 'auth',
     categoryLabel: 'Autenticação',
     title: 'Login de Estudante / Staff',
@@ -37,7 +37,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'auth-register',
     method: 'POST',
-    path: '/api/auth/register',
+    path: '/api/v1/auth/register',
     category: 'auth',
     categoryLabel: 'Autenticação',
     title: 'Cadastro de Novo Estudante',
@@ -53,7 +53,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'auth-logout',
     method: 'POST',
-    path: '/api/auth/logout',
+    path: '/api/v1/auth/logout',
     category: 'auth',
     categoryLabel: 'Autenticação',
     title: 'Logout e Revogação de Sessão',
@@ -63,7 +63,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'auth-sessions',
     method: 'GET',
-    path: '/api/auth/sessions',
+    path: '/api/v1/auth/sessions',
     category: 'auth',
     categoryLabel: 'Autenticação',
     title: 'Sessões Ativas do Usuário',
@@ -73,7 +73,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'auth-logout-all',
     method: 'POST',
-    path: '/api/auth/logout-all',
+    path: '/api/v1/auth/logout-all',
     category: 'auth',
     categoryLabel: 'Autenticação',
     title: 'Encerrar Todas as Sessões',
@@ -83,7 +83,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'users-me',
     method: 'GET',
-    path: '/api/users/me',
+    path: '/api/v1/users/me',
     category: 'users',
     categoryLabel: 'Usuários',
     title: 'Perfil do Usuário Logado',
@@ -93,7 +93,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'users-me-items',
     method: 'GET',
-    path: '/api/users/me/items',
+    path: '/api/v1/users/me/items',
     category: 'users',
     categoryLabel: 'Usuários',
     title: 'Minhas Publicações',
@@ -103,7 +103,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'users-me-saved',
     method: 'GET',
-    path: '/api/users/me/saved',
+    path: '/api/v1/users/me/saved',
     category: 'users',
     categoryLabel: 'Usuários',
     title: 'Itens Salvos / Favoritos',
@@ -115,7 +115,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'items-list',
     method: 'GET',
-    path: '/api/items',
+    path: '/api/v1/items',
     category: 'items',
     categoryLabel: 'Itens & Feed',
     title: 'Listar Feed de Pertences',
@@ -126,7 +126,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'items-create',
     method: 'POST',
-    path: '/api/items',
+    path: '/api/v1/items',
     category: 'items',
     categoryLabel: 'Itens & Feed',
     title: 'Publicar Novo Pertence',
@@ -144,7 +144,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'items-get-one',
     method: 'GET',
-    path: '/api/items/:id',
+    path: '/api/v1/items/:id',
     category: 'items',
     categoryLabel: 'Itens & Feed',
     title: 'Detalhes de um Pertence',
@@ -156,7 +156,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'campus-blocks',
     method: 'GET',
-    path: '/api/campus-blocks',
+    path: '/api/v1/blocks',
     category: 'items',
     categoryLabel: 'Estrutura do Campus',
     title: 'Blocos Oficiais do Campus',
@@ -166,7 +166,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'categories',
     method: 'GET',
-    path: '/api/categories',
+    path: '/api/v1/categories',
     category: 'items',
     categoryLabel: 'Estrutura do Campus',
     title: 'Categorias de Pertences',
@@ -178,7 +178,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'claims-create',
     method: 'POST',
-    path: '/api/claims',
+    path: '/api/v1/claims',
     category: 'claims',
     categoryLabel: 'Retirada & Segurança',
     title: 'Iniciar Reivindicação de Item',
@@ -192,7 +192,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'claims-validate-pin',
     method: 'POST',
-    path: '/api/claims/validate-pin',
+    path: '/api/v1/claims/validate-pin',
     category: 'claims',
     categoryLabel: 'Retirada & Segurança',
     title: 'Validar PIN de Devolução (6 Dígitos)',
@@ -208,7 +208,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'hints-create',
     method: 'POST',
-    path: '/api/hints',
+    path: '/api/v1/hints',
     category: 'hints',
     categoryLabel: 'Comentários Comunitários',
     title: 'Adicionar Comentário em um Item',
@@ -224,7 +224,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'rankings-list',
     method: 'GET',
-    path: '/api/rankings',
+    path: '/api/v1/rankings',
     category: 'gamification',
     categoryLabel: 'Gamificação & Ranking',
     title: 'Classificação de Guardiões (Leaderboard)',
@@ -234,7 +234,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'badges-list',
     method: 'GET',
-    path: '/api/badges',
+    path: '/api/v1/badges',
     category: 'gamification',
     categoryLabel: 'Gamificação & Ranking',
     title: 'Lista de Medalhas & Conquistas',
@@ -259,7 +259,7 @@ export default function RoutersPage() {
 
   async function checkBackendHealth() {
     try {
-      const res = await fetch(`${backendUrl}/api/campus-blocks`, { method: 'GET' });
+      const res = await fetch(`${backendUrl}/api/v1/blocks`, { method: 'GET' });
       setBackendOnline(res.ok);
     } catch {
       setBackendOnline(false);
@@ -268,7 +268,7 @@ export default function RoutersPage() {
 
   async function handleQuickLogin(email: string, name: string, course: string) {
     try {
-      const res = await fetch(`${backendUrl}/api/auth/login`, {
+      const res = await fetch(`${backendUrl}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password: '123456' }),

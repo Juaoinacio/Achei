@@ -13,7 +13,7 @@ Conectar com fluidez, segurança e estabilidade as telas do Next.js ao backend e
 
 ## 2. Responsabilidades Principais
 1. **Cliente HTTP Centralizado (`src/services/api/client.ts`):**
-   * Configuração de baseURL (`http://localhost:3333/api` ou variável de ambiente `NEXT_PUBLIC_API_URL`).
+   * Configuração de baseURL (`http://localhost:3333/api/v1` ou variável de ambiente `NEXT_PUBLIC_API_URL`).
    * Interceptores de requisição para injetar automaticamente o cabeçalho `Authorization: Bearer <token>`.
    * Interceptores de resposta para tratamento automático de erros `401 Unauthorized` (redirecionando para `/login` ou renovando token).
 2. **Contexto e Hook de Autenticação (`useAuth`):**
