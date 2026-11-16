@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
+import { gamificationService } from '../services/gamification.service';
 
 const updateProfileSchema = z.object({
   name: z.string().min(3).optional(),
@@ -16,6 +17,9 @@ const updateProfileSchema = z.object({
 export class UserController {
   async getMyProfile(req: Request, res: Response): Promise<void> {
     const userId = req.user!.id;
+
+    // Ensure all eligible badges are awarded before returning profile
+    await gamificationService.checkAndAwardBadges(userId);
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -36,6 +40,7 @@ export class UserController {
         },
         badges: {
           include: { badge: true },
+          orderBy: { awardedAt: 'desc' },
         },
         _count: {
           select: {

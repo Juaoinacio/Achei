@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { ItemType, ItemStatus } from '@prisma/client';
+import { gamificationService } from '../services/gamification.service';
 
 const createItemSchema = z.object({
   title: z.string().min(3, 'O título deve ter no mínimo 3 caracteres.'),
@@ -61,8 +62,8 @@ export class ItemController {
       where.type = type;
     }
 
-    if (blockId) {
-      where.blockId = blockId as string;
+    if (blockId && blockId !== 'all' && typeof blockId === 'string' && blockId.trim() !== '') {
+      where.blockId = blockId.trim();
     }
 
     if (categoryId) {
@@ -271,10 +272,7 @@ export class ItemController {
 
     // Award Unopoints: +5 points only for reporting a found item
     if (data.type === ItemType.FOUND) {
-      await prisma.user.update({
-        where: { id: userId },
-        data: { reputationScore: { increment: 5 } },
-      });
+      await gamificationService.addPoints(userId, 5);
     }
 
     res.status(201).json({
@@ -297,6 +295,14 @@ export class ItemController {
 
     if (item.authorId !== userId && userRole !== 'ADMIN') {
       throw new AppError('Você não tem permissão para editar este item.', 403);
+    }
+
+    if (item.status === ItemStatus.RETURNED) {
+      res.status(400).json({
+        error: 'Itens devolvidos não podem ser alterados/excluídos',
+        message: 'Itens devolvidos não podem ser alterados/excluídos',
+      });
+      return;
     }
 
     if (data.categoryId) {
@@ -363,6 +369,14 @@ export class ItemController {
       throw new AppError('Você não tem permissão para excluir este item.', 403);
     }
 
+    if (item.status === ItemStatus.RETURNED) {
+      res.status(400).json({
+        error: 'Itens devolvidos não podem ser alterados/excluídos',
+        message: 'Itens devolvidos não podem ser alterados/excluídos',
+      });
+      return;
+    }
+
     await prisma.item.delete({ where: { id } });
 
     res.json({ message: 'Item excluído com sucesso.' });
@@ -421,10 +435,7 @@ export class ItemController {
     });
 
     // Reward +15 Unopoints to author for successfully resolving the item
-    await prisma.user.update({
-      where: { id: item.authorId },
-      data: { reputationScore: { increment: 15 } },
-    });
+    await gamificationService.addPoints(item.authorId, 15);
 
     res.json({
       message: 'Item marcado como devolvido com sucesso!',

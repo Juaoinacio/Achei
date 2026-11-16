@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { NotificationType } from '@prisma/client';
+import { gamificationService } from '../services/gamification.service';
 
 const createHintSchema = z.object({
   content: z.string().min(5, 'O comentário deve conter no mínimo 5 caracteres.'),
@@ -53,10 +54,7 @@ export class HintController {
       });
 
       // +1 Unopoint for community collaboration
-      await prisma.user.update({
-        where: { id: userId },
-        data: { reputationScore: { increment: 1 } },
-      });
+      await gamificationService.addPoints(userId, 1);
     }
 
     res.status(201).json({
@@ -113,10 +111,7 @@ export class HintController {
     });
 
     // Award +3 Unopoints to the contributor of the helpful hint
-    await prisma.user.update({
-      where: { id: hint.authorId },
-      data: { reputationScore: { increment: 3 } },
-    });
+    await gamificationService.addPoints(hint.authorId, 3);
 
     // Notify contributor
     await prisma.notification.create({

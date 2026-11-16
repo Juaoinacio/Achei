@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { ClaimStatus, NotificationType, ItemStatus } from '@prisma/client';
+import { gamificationService } from '../services/gamification.service';
 
 const createClaimSchema = z.object({
   secretDetails: z.string().min(5, 'Informe detalhes confidenciais para comprovar posse (ex: marcas, papel de parede, chaveiro).'),
@@ -326,37 +327,36 @@ export class ClaimController {
     }
 
     // PIN MATCHED! Execute final handoff transaction
-    await prisma.$transaction([
-      prisma.handoffPin.update({
-        where: { id: claim.handoffPin.id },
+    const pinId = claim.handoffPin.id;
+    await prisma.$transaction(async (tx) => {
+      await tx.handoffPin.update({
+        where: { id: pinId },
         data: { isUsed: true },
-      }),
-      prisma.claim.update({
+      });
+
+      await tx.claim.update({
         where: { id: claim.id },
         data: {
           status: ClaimStatus.CONFIRMED,
           confirmedAt: new Date(),
         },
-      }),
-      prisma.item.update({
+      });
+
+      await tx.item.update({
         where: { id: claim.itemId },
         data: {
           status: ItemStatus.RETURNED,
           resolvedAt: new Date(),
           resolvedById: userId,
         },
-      }),
+      });
+
       // Award 20 Unopoints to author/staff resolving return
-      prisma.user.update({
-        where: { id: userId },
-        data: { reputationScore: { increment: 20 } },
-      }),
+      await gamificationService.addPoints(userId, 20, tx);
+
       // Award 5 Unopoints to claimant for successful retrieval
-      prisma.user.update({
-        where: { id: claim.claimantId },
-        data: { reputationScore: { increment: 5 } },
-      }),
-    ]);
+      await gamificationService.addPoints(claim.claimantId, 5, tx);
+    });
 
     // Send confirmation notification to claimant
     await prisma.notification.create({
