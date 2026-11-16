@@ -32,6 +32,12 @@ export const ItemCard: React.FC<ItemCardProps> = ({
 
   async function handleToggleLike() {
     if (loadingLike || isAuthor) return;
+    if (!currentUser) {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login?redirect=/';
+      }
+      return;
+    }
     setLoadingLike(true);
     setLiked(!liked);
     setLikeCount(liked ? likeCount - 1 : likeCount + 1);
@@ -50,6 +56,12 @@ export const ItemCard: React.FC<ItemCardProps> = ({
 
   async function handleToggleSave() {
     if (loadingSave || isAuthor) return;
+    if (!currentUser) {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login?redirect=/';
+      }
+      return;
+    }
     setLoadingSave(true);
     setSaved(!saved);
 
@@ -205,7 +217,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     ? 'bg-rose-50 border-rose-200 text-rose-600 font-bold'
                     : 'bg-slate-50 border-brand-gray text-slate-600 hover:bg-slate-100'
                 }`}
-                title="Curtir publicação"
+                title={!currentUser ? 'Faça login para curtir' : 'Curtir publicação'}
               >
                 <i className={`bx ${liked ? 'bxs-heart text-rose-500' : 'bx-heart'} text-base`}></i>
                 <span>{likeCount}</span>
@@ -219,18 +231,18 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     ? 'bg-blue-50 border-blue-200 text-brand-blue font-bold'
                     : 'bg-slate-50 border-brand-gray text-slate-600 hover:bg-slate-100'
                 }`}
-                title="Salvar pertence"
+                title={!currentUser ? 'Faça login para salvar' : 'Salvar pertence'}
               >
                 <i className={`bx ${saved ? 'bxs-bookmark text-brand-blue' : 'bx-bookmark'} text-base`}></i>
               </button>
             </>
           )}
 
-          {/* Botão Comentários */}
+          {/* Botão Comentários (abre modal para visualização) */}
           <button
             onClick={() => {
               if (onOpenDetailModal) {
-                onOpenDetailModal(item, true);
+                onOpenDetailModal(item, false);
               } else {
                 onOpenHintModal(item);
               }
@@ -257,6 +269,12 @@ export const ItemCard: React.FC<ItemCardProps> = ({
               size="sm"
               leftIcon="bx-message-square-dots"
               onClick={() => {
+                if (!currentUser) {
+                  if (typeof window !== 'undefined') {
+                    window.location.href = '/login?redirect=/';
+                  }
+                  return;
+                }
                 if (onOpenDetailModal) {
                   onOpenDetailModal(item, true);
                 } else {
@@ -272,16 +290,32 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                 variant="primary"
                 size="sm"
                 leftIcon="bx-check-shield"
-                onClick={() => onOpenClaimModal(item)}
+                onClick={() => {
+                  if (!currentUser) {
+                    if (typeof window !== 'undefined') {
+                      window.location.href = '/login?redirect=/';
+                    }
+                    return;
+                  }
+                  onOpenClaimModal(item);
+                }}
               >
                 É meu!
               </Button>
 
               {item.isUnderStaffCustody && (
                 <button
-                  onClick={() => onOpenPinModal(item)}
+                  onClick={() => {
+                    if (!currentUser) {
+                      if (typeof window !== 'undefined') {
+                        window.location.href = '/login?redirect=/';
+                      }
+                      return;
+                    }
+                    onOpenPinModal(item);
+                  }}
                   className="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-xs transition-colors cursor-pointer"
-                  title="Validar PIN na Portaria"
+                  title={!currentUser ? 'Faça login para validar PIN' : 'Validar PIN na Portaria'}
                 >
                   <i className="bx bx-key text-sm"></i>
                 </button>

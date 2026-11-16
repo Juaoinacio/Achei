@@ -106,6 +106,12 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   async function handleAddComment(e: React.FormEvent) {
     e.preventDefault();
     if (!newComment.trim() || submitting) return;
+    if (!currentUser) {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login?redirect=/';
+      }
+      return;
+    }
 
     if (newComment.trim().length < 5) {
       setErrorMsg('O comentário deve conter no mínimo 5 caracteres.');
@@ -321,39 +327,55 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
           )}
         </div>
 
-        {/* Rodapé fixo com Input e botão Publicar estilo Instagram */}
-        <form
-          onSubmit={handleAddComment}
-          className="p-3 sm:p-4 border-t border-brand-gray bg-slate-50/90 flex items-center gap-2 shrink-0"
-        >
-          <Avatar
-            src={currentUser?.avatarUrl}
-            name={currentUser?.name || 'Eu'}
-            size="sm"
-            className="hidden sm:block"
-          />
-          <div className="flex-1 relative">
-            <input
-              type="text"
-              value={newComment}
-              onChange={(e) => setNewComment(e.target.value)}
-              placeholder="Adicione um comentário para ajudar..."
-              className="w-full pl-3 pr-3 py-2 bg-white border border-brand-gray rounded-xl text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-blue focus:border-transparent transition-all"
-              disabled={submitting}
-              maxLength={500}
-            />
-          </div>
-          <Button
-            type="submit"
-            variant="secondary"
-            size="sm"
-            isLoading={submitting}
-            disabled={!newComment.trim() || submitting}
-            className="shrink-0 font-bold"
+        {/* Rodapé fixo com Input e botão Publicar ou aviso para não logados */}
+        {currentUser ? (
+          <form
+            onSubmit={handleAddComment}
+            className="p-3 sm:p-4 border-t border-brand-gray bg-slate-50/90 flex items-center gap-2 shrink-0"
           >
-            Publicar
-          </Button>
-        </form>
+            <Avatar
+              src={currentUser?.avatarUrl}
+              name={currentUser?.name || 'Eu'}
+              size="sm"
+              className="hidden sm:block"
+            />
+            <div className="flex-1 relative">
+              <input
+                type="text"
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+                placeholder="Adicione um comentário para ajudar..."
+                className="w-full pl-3 pr-3 py-2 bg-white border border-brand-gray rounded-xl text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-blue focus:border-transparent transition-all"
+                disabled={submitting}
+                maxLength={500}
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              size="sm"
+              isLoading={submitting}
+              disabled={!newComment.trim() || submitting}
+              className="shrink-0 font-bold"
+            >
+              Publicar
+            </Button>
+          </form>
+        ) : (
+          <div className="p-3 sm:p-4 border-t border-brand-gray bg-slate-50/90 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 text-xs text-slate-600">
+              <i className="bx bx-lock-alt text-brand-blue text-base"></i>
+              <span>Faça login para interagir e adicionar comentários.</span>
+            </div>
+            <a
+              href="/login?redirect=/"
+              className="px-3 py-1.5 bg-brand-blue text-white rounded-lg font-bold text-xs hover:bg-brand-dark transition-colors inline-flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <i className="bx bx-log-in text-sm"></i>
+              <span>Entrar</span>
+            </a>
+          </div>
+        )}
       </div>
     </div>
   );

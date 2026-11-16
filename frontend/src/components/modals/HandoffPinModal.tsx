@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from 'react';
 import { Item } from '../../types';
-import { confirmPinDelivery } from '../../services/api';
+import { confirmPinDelivery, getCurrentUser } from '../../services/api';
 import { Dialog, Button } from '../ui';
 
 interface HandoffPinModalProps {
@@ -61,6 +61,13 @@ export const HandoffPinModal: React.FC<HandoffPinModalProps> = ({
 
   async function handleSubmit(e?: React.FormEvent) {
     if (e) e.preventDefault();
+    const user = getCurrentUser();
+    if (!user) {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login?redirect=/';
+      }
+      return;
+    }
     const code = digits.join('');
     if (code.length !== 6) {
       setErrorMsg('Por favor, digite os 6 números do PIN de entrega.');

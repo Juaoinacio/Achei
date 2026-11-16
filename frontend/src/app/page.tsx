@@ -395,11 +395,19 @@ export default function HomePage() {
                 }}
                 onOpenClaimModal={handleOpenClaim}
                 onOpenHintModal={(it) => {
+                  if (!currentUser) {
+                    router.push('/login?redirect=/');
+                    return;
+                  }
                   setSelectedDetailItem(it);
                   setAutoFocusComment(true);
                   setIsDetailModalOpen(true);
                 }}
                 onOpenPinModal={(it) => {
+                  if (!currentUser) {
+                    router.push('/login?redirect=/');
+                    return;
+                  }
                   setSelectedPinItem(it);
                   setIsPinModalOpen(true);
                 }}

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { Item } from '../../types';
-import { submitClaim } from '../../services/api';
+import { submitClaim, getCurrentUser } from '../../services/api';
 import { Dialog, Button, Textarea, Badge } from '../ui';
 
 interface ClaimModalProps {
@@ -28,6 +28,13 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!item) return;
+    const user = getCurrentUser();
+    if (!user) {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login?redirect=/';
+      }
+      return;
+    }
     if (!secretDetails.trim()) {
       setErrorMsg('Descreva características exclusivas que comprovem sua propriedade.');
       return;

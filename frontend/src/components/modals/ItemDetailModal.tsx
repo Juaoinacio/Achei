@@ -137,6 +137,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
   async function handleToggleLike() {
     if (!item || loadingLike || isAuthor) return;
+    if (!currentUser) {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login?redirect=/';
+      }
+      return;
+    }
     setLoadingLike(true);
     setLiked(!liked);
     setLikeCount(liked ? likeCount - 1 : likeCount + 1);
@@ -156,6 +162,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
   async function handleToggleSave() {
     if (!item || loadingSave || isAuthor) return;
+    if (!currentUser) {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login?redirect=/';
+      }
+      return;
+    }
     setLoadingSave(true);
     setSaved(!saved);
 
@@ -173,6 +185,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   async function handleAddComment(e: React.FormEvent) {
     e.preventDefault();
     if (!item || !newComment.trim() || submittingComment) return;
+    if (!currentUser) {
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login?redirect=/';
+      }
+      return;
+    }
 
     if (newComment.trim().length < 5) {
       setCommentError('O comentário deve conter no mínimo 5 caracteres.');
@@ -204,7 +222,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   }
 
   async function handleMarkHelpful(hintId: string) {
-    if (markingHelpfulId) return;
+    if (markingHelpfulId || !currentUser) return;
     setMarkingHelpfulId(hintId);
     try {
       await markHintHelpful(hintId);
@@ -534,7 +552,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           ? 'bg-rose-50 border-rose-200 text-rose-600'
                           : 'bg-white border-brand-gray text-slate-600 hover:bg-slate-100'
                       }`}
-                      title="Curtir publicação"
+                      title={!currentUser ? 'Faça login para curtir' : 'Curtir publicação'}
                     >
                       <i
                         className={`bx ${liked ? 'bxs-heart text-rose-500' : 'bx-heart'} text-sm`}
@@ -550,7 +568,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                           ? 'bg-blue-50 border-blue-200 text-brand-blue'
                           : 'bg-white border-brand-gray text-slate-600 hover:bg-slate-100'
                       }`}
-                      title="Salvar pertence"
+                      title={!currentUser ? 'Faça login para salvar' : 'Salvar pertence'}
                     >
                       <i
                         className={`bx ${saved ? 'bxs-bookmark text-brand-blue' : 'bx-bookmark'} text-sm`}
@@ -576,6 +594,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                         size="sm"
                         leftIcon="bx-check-shield"
                         onClick={() => {
+                          if (!currentUser) {
+                            if (typeof window !== 'undefined') {
+                              window.location.href = '/login?redirect=/';
+                            }
+                            return;
+                          }
                           onClose();
                           onOpenClaimModal(item);
                         }}
@@ -590,6 +614,12 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                         size="sm"
                         leftIcon="bx-key"
                         onClick={() => {
+                          if (!currentUser) {
+                            if (typeof window !== 'undefined') {
+                              window.location.href = '/login?redirect=/';
+                            }
+                            return;
+                          }
                           onClose();
                           onOpenPinModal(item);
                         }}
@@ -603,29 +633,45 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               </div>
             </div>
 
-            {/* Input de Comentário */}
-            <form onSubmit={handleAddComment} className="flex items-center gap-2 pt-0.5">
-              <input
-                ref={commentInputRef}
-                type="text"
-                value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                placeholder="Deixe um comentário com pistas..."
-                className="flex-1 px-3 py-1.5 bg-white border border-brand-gray rounded-xl text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-blue focus:border-transparent transition-all"
-                disabled={submittingComment}
-                maxLength={500}
-              />
-              <Button
-                type="submit"
-                variant="secondary"
-                size="sm"
-                isLoading={submittingComment}
-                disabled={!newComment.trim() || submittingComment}
-                className="shrink-0 font-bold"
-              >
-                Publicar
-              </Button>
-            </form>
+            {/* Input de Comentário ou Banner para Visitante */}
+            {currentUser ? (
+              <form onSubmit={handleAddComment} className="flex items-center gap-2 pt-0.5">
+                <input
+                  ref={commentInputRef}
+                  type="text"
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  placeholder="Deixe um comentário com pistas..."
+                  className="flex-1 px-3 py-1.5 bg-white border border-brand-gray rounded-xl text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-blue focus:border-transparent transition-all"
+                  disabled={submittingComment}
+                  maxLength={500}
+                />
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  isLoading={submittingComment}
+                  disabled={!newComment.trim() || submittingComment}
+                  className="shrink-0 font-bold"
+                >
+                  Publicar
+                </Button>
+              </form>
+            ) : (
+              <div className="flex items-center justify-between p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
+                <div className="flex items-center gap-2">
+                  <i className="bx bx-lock-alt text-brand-blue text-base"></i>
+                  <span>Faça login para curtir, salvar ou adicionar comentários.</span>
+                </div>
+                <a
+                  href="/login?redirect=/"
+                  className="px-3 py-1.5 bg-brand-blue text-white rounded-lg font-bold text-xs hover:bg-brand-dark transition-colors inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <i className="bx bx-log-in text-sm"></i>
+                  <span>Entrar</span>
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </div>
