@@ -1,7 +1,26 @@
 import jwt from 'jsonwebtoken';
 import { UserRole } from '@prisma/client';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'fallback_secret_achei_unochapeco_2026';
+export function getJwtSecret(): string {
+  const secret = process.env.JWT_SECRET;
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  if (isProduction) {
+    if (!secret || secret.trim().length < 32) {
+      throw new Error('[FATAL] JWT_SECRET must be configured and at least 32 characters long in production.');
+    }
+    return secret;
+  }
+
+  // Em dev/test, permite fallback explicitamente marcado como não seguro para produção
+  return secret || 'dev-only-fallback-secret-achei-unochapeco-2026-insecure';
+}
+
+// SEC-01: Validação de inicialização em produção para evitar boot com segredo ausente ou inseguro
+if (process.env.NODE_ENV === 'production') {
+  getJwtSecret();
+}
+
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 export interface TokenPayload {
@@ -11,11 +30,13 @@ export interface TokenPayload {
 }
 
 export function generateToken(payload: TokenPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN } as jwt.SignOptions);
+  const secret = getJwtSecret();
+  return jwt.sign(payload, secret, { expiresIn: JWT_EXPIRES_IN } as jwt.SignOptions);
 }
 
 export function verifyToken(token: string): TokenPayload {
-  return jwt.verify(token, JWT_SECRET) as TokenPayload;
+  const secret = getJwtSecret();
+  return jwt.verify(token, secret) as TokenPayload;
 }
 
 export function getTokenExpirationDate(): Date {

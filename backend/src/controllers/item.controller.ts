@@ -2,7 +2,8 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
-import { ItemType, ItemStatus } from '@prisma/client';
+import { ItemType, ItemStatus, Prisma } from '@prisma/client';
+import { CloudinaryService } from '../services/cloudinary.service';
 
 const createItemSchema = z.object({
   title: z.string().min(3, 'O título deve ter no mínimo 3 caracteres.'),
@@ -43,11 +44,14 @@ export class ItemController {
       status,
       page = '1',
       limit = '12',
+      cursor,
+      view,
     } = req.query;
 
     const pageNum = Math.max(1, parseInt(page as string, 10) || 1);
     const limitNum = Math.min(50, Math.max(1, parseInt(limit as string, 10) || 12));
-    const skip = (pageNum - 1) * limitNum;
+    const isCompact = view === 'compact';
+    const cursorId = typeof cursor === 'string' && cursor.trim().length > 0 ? cursor.trim() : undefined;
 
     const where: any = {};
 
@@ -88,42 +92,103 @@ export class ItemController {
       ];
     }
 
-    const [total, items] = await Promise.all([
-      prisma.item.count({ where }),
-      prisma.item.findMany({
-        where,
-        skip,
-        take: limitNum,
-        orderBy: { createdAt: 'desc' },
-        include: {
-          category: true,
-          block: true,
-          author: {
-            select: {
-              id: true,
-              name: true,
-              avatarUrl: true,
-              role: true,
-            },
-          },
-          _count: {
-            select: {
-              hints: true,
-              likes: true,
-              claims: true,
-            },
+    // Configuração de paginação por Cursor ou Offset com limite + 1 para detecção de hasMore
+    const findArgs: any = {
+      where,
+      take: limitNum + 1,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        category: true,
+        block: true,
+        author: {
+          select: {
+            id: true,
+            name: true,
+            avatarUrl: true,
+            role: true,
           },
         },
-      }),
+        _count: {
+          select: {
+            hints: true,
+            likes: true,
+            claims: true,
+          },
+        },
+      },
+    };
+
+    if (cursorId) {
+      findArgs.cursor = { id: cursorId };
+      findArgs.skip = 1;
+    } else {
+      findArgs.skip = (pageNum - 1) * limitNum;
+    }
+
+    type ItemWithRelations = Prisma.ItemGetPayload<{
+      include: {
+        category: true;
+        block: true;
+        author: {
+          select: {
+            id: true;
+            name: true;
+            avatarUrl: true;
+            role: true;
+          };
+        };
+        _count: {
+          select: {
+            hints: true;
+            likes: true;
+            claims: true;
+          };
+        };
+      };
+    }>;
+
+    const [total, rawItems] = await Promise.all([
+      prisma.item.count({ where }),
+      prisma.item.findMany(findArgs) as Promise<ItemWithRelations[]>,
     ]);
 
-    // Check if user has liked or saved items if token provided
+    let hasMore = false;
+    let nextCursor: string | null = null;
+
+    if (rawItems.length > limitNum) {
+      hasMore = true;
+      rawItems.pop(); // Remove o item extra buscado para probe
+    }
+
+    if (rawItems.length > 0 && hasMore) {
+      nextCursor = rawItems[rawItems.length - 1].id;
+    }
+
+    // Verifica curtidas, itens salvos e claims ativas autorizadas do usuário autenticado
     let userLikes = new Set<string>();
     let userSaves = new Set<string>();
+    const activeClaimMap = new Map<string, { id: string; status: 'PENDING' | 'APPROVED' }>();
 
     if (req.user) {
-      const itemIds = items.map((i) => i.id);
-      const [likes, saves] = await Promise.all([
+      const itemIds = rawItems.map((i) => i.id);
+      const isStaffOrAdmin = req.user.role === 'ADMIN' || req.user.role === 'STAFF_PORTARIA';
+
+      // Claims ativas (PENDING ou APPROVED):
+      // STAFF/ADMIN vê para qualquer item
+      // Usuário comum vê se for o autor do item OU se for o solicitante da claim
+      const claimWhere: any = {
+        itemId: { in: itemIds },
+        status: { in: ['PENDING', 'APPROVED'] },
+      };
+
+      if (!isStaffOrAdmin) {
+        claimWhere.OR = [
+          { claimantId: req.user.id },
+          { item: { authorId: req.user.id } },
+        ];
+      }
+
+      const [likes, saves, activeClaims] = await Promise.all([
         prisma.itemLike.findMany({
           where: { userId: req.user.id, itemId: { in: itemIds } },
           select: { itemId: true },
@@ -132,17 +197,80 @@ export class ItemController {
           where: { userId: req.user.id, itemId: { in: itemIds } },
           select: { itemId: true },
         }),
+        prisma.claim.findMany({
+          where: claimWhere,
+          select: {
+            id: true,
+            itemId: true,
+            status: true,
+            claimantId: true,
+            createdAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
       ]);
 
       userLikes = new Set(likes.map((l) => l.itemId));
       userSaves = new Set(saves.map((s) => s.itemId));
+
+      // Popula activeClaimMap priorizando APPROVED sobre PENDING se houver mais de uma
+      for (const claim of activeClaims) {
+        const existing = activeClaimMap.get(claim.itemId);
+        if (!existing || (existing.status === 'PENDING' && claim.status === 'APPROVED')) {
+          activeClaimMap.set(claim.itemId, {
+            id: claim.id,
+            status: claim.status as 'PENDING' | 'APPROVED',
+          });
+        }
+      }
     }
 
-    const formattedItems = items.map((item) => ({
-      ...item,
-      isLiked: userLikes.has(item.id),
-      isSaved: userSaves.has(item.id),
-    }));
+    // Formata itens derivando thumbnailUrl e suportando view=compact
+    const formattedItems = rawItems.map((item) => {
+      const isLiked = userLikes.has(item.id);
+      const isSaved = userSaves.has(item.id);
+      const activeClaim = activeClaimMap.get(item.id);
+      const activeClaimId = activeClaim ? activeClaim.id : null;
+      const activeClaimStatus = activeClaim ? activeClaim.status : null;
+      const thumbnailUrl = CloudinaryService.getThumbnailUrl(item.photoUrl);
+      const optimizedPhotoUrl = CloudinaryService.getOptimizedImageUrl(item.photoUrl) || item.photoUrl;
+
+      if (isCompact) {
+        return {
+          id: item.id,
+          title: item.title,
+          type: item.type,
+          status: item.status,
+          photoUrl: optimizedPhotoUrl,
+          thumbnailUrl,
+          hasReward: item.hasReward,
+          isUnderStaffCustody: item.isUnderStaffCustody,
+          activeClaimId,
+          activeClaimStatus,
+          authorId: item.authorId,
+          categoryId: item.categoryId,
+          blockId: item.blockId,
+          createdAt: item.createdAt,
+          updatedAt: item.updatedAt,
+          category: item.category,
+          block: item.block,
+          author: item.author,
+          _count: item._count,
+          isLiked,
+          isSaved,
+        };
+      }
+
+      return {
+        ...item,
+        photoUrl: optimizedPhotoUrl,
+        thumbnailUrl,
+        activeClaimId,
+        activeClaimStatus,
+        isLiked,
+        isSaved,
+      };
+    });
 
     res.json({
       data: formattedItems,
@@ -151,6 +279,8 @@ export class ItemController {
         page: pageNum,
         limit: limitNum,
         totalPages: Math.ceil(total / limitNum),
+        nextCursor,
+        hasMore,
       },
     });
   }
@@ -167,7 +297,7 @@ export class ItemController {
           select: {
             id: true,
             name: true,
-            email: true,
+            // SEC-08 (LGPD): email: true removido para evitar exposição pública
             academicCourse: true,
             avatarUrl: true,
             role: true,
@@ -208,22 +338,54 @@ export class ItemController {
 
     let isLiked = false;
     let isSaved = false;
+    let activeClaimId: string | null = null;
+    let activeClaimStatus: 'PENDING' | 'APPROVED' | null = null;
 
     if (req.user) {
-      const [like, save] = await Promise.all([
+      const isStaffOrAdmin = req.user.role === 'ADMIN' || req.user.role === 'STAFF_PORTARIA';
+      const isAuthor = item.authorId === req.user.id;
+
+      const claimWhere: any = {
+        itemId: id,
+        status: { in: ['PENDING', 'APPROVED'] },
+      };
+
+      if (!isStaffOrAdmin && !isAuthor) {
+        claimWhere.claimantId = req.user.id;
+      }
+
+      const [like, save, activeClaims] = await Promise.all([
         prisma.itemLike.findUnique({
           where: { userId_itemId: { userId: req.user.id, itemId: id } },
         }),
         prisma.savedItem.findUnique({
           where: { userId_itemId: { userId: req.user.id, itemId: id } },
         }),
+        prisma.claim.findMany({
+          where: claimWhere,
+          select: { id: true, status: true, claimantId: true },
+          orderBy: { createdAt: 'desc' },
+        }),
       ]);
       isLiked = !!like;
       isSaved = !!save;
+
+      const targetClaim = activeClaims.find((c) => c.status === 'APPROVED') || activeClaims[0];
+      if (targetClaim) {
+        activeClaimId = targetClaim.id;
+        activeClaimStatus = targetClaim.status as 'PENDING' | 'APPROVED';
+      }
     }
+
+    const thumbnailUrl = CloudinaryService.getThumbnailUrl(item.photoUrl);
+    const optimizedPhotoUrl = CloudinaryService.getOptimizedImageUrl(item.photoUrl) || item.photoUrl;
 
     res.json({
       ...item,
+      photoUrl: optimizedPhotoUrl,
+      thumbnailUrl,
+      activeClaimId,
+      activeClaimStatus,
       isLiked,
       isSaved,
     });
@@ -279,7 +441,10 @@ export class ItemController {
 
     res.status(201).json({
       message: 'Item publicado com sucesso!',
-      item,
+      item: {
+        ...item,
+        thumbnailUrl: CloudinaryService.getThumbnailUrl(item.photoUrl),
+      },
     });
   }
 
@@ -325,7 +490,7 @@ export class ItemController {
           select: {
             id: true,
             name: true,
-            email: true,
+            // SEC-08 (LGPD): email omitido
             academicCourse: true,
             avatarUrl: true,
             role: true,
@@ -344,7 +509,10 @@ export class ItemController {
 
     res.json({
       message: 'Item atualizado com sucesso!',
-      item: updated,
+      item: {
+        ...updated,
+        thumbnailUrl: CloudinaryService.getThumbnailUrl(updated.photoUrl),
+      },
     });
   }
 
@@ -397,7 +565,7 @@ export class ItemController {
           select: {
             id: true,
             name: true,
-            email: true,
+            // SEC-08 (LGPD): email omitido
             academicCourse: true,
             avatarUrl: true,
             role: true,
@@ -428,7 +596,10 @@ export class ItemController {
 
     res.json({
       message: 'Item marcado como devolvido com sucesso!',
-      item: updated,
+      item: {
+        ...updated,
+        thumbnailUrl: CloudinaryService.getThumbnailUrl(updated.photoUrl),
+      },
     });
   }
 

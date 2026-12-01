@@ -1,8 +1,30 @@
 import { Request, Response } from 'express';
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { ClaimStatus, NotificationType, ItemStatus } from '@prisma/client';
+
+export function generateSecurePin(): string {
+  return crypto.randomInt(100000, 1000000).toString();
+}
+
+export async function hashPin(pin: string): Promise<string> {
+  return await bcrypt.hash(pin, 10);
+}
+
+export async function verifyPin(rawPin: string, hashedOrPlainPin: string): Promise<boolean> {
+  if (!rawPin || !hashedOrPlainPin) return false;
+  // Retrocompatibilidade se existir PIN plano no banco
+  if (hashedOrPlainPin.length === 6 && /^\d{6}$/.test(hashedOrPlainPin)) {
+    const rawBuf = Buffer.from(rawPin);
+    const storedBuf = Buffer.from(hashedOrPlainPin);
+    if (rawBuf.length !== storedBuf.length) return false;
+    return crypto.timingSafeEqual(rawBuf, storedBuf);
+  }
+  return await bcrypt.compare(rawPin, hashedOrPlainPin);
+}
 
 const createClaimSchema = z.object({
   secretDetails: z.string().min(5, 'Informe detalhes confidenciais para comprovar posse (ex: marcas, papel de parede, chaveiro).'),
@@ -47,7 +69,7 @@ export class ClaimController {
     });
 
     if (existingPendingClaim) {
-      throw new AppError('Você já possui uma solicitação em andamento para este item.', 409);
+      throw new AppError('Você já possui uma solicitação em andamento para este item.', 409, 'DUPLICATE_CLAIM');
     }
 
     const claim = await prisma.claim.create({
@@ -96,10 +118,19 @@ export class ClaimController {
       throw new AppError('Apenas o autor do post ou a portaria pode ver todas as reivindicações.', 403);
     }
 
+    // SEC-03 & SEC-06: Remoção de 'code' e 'securityCode' da projeção para evitar vazamento
     const claims = await prisma.claim.findMany({
       where: { itemId },
       orderBy: { createdAt: 'desc' },
-      include: {
+      select: {
+        id: true,
+        itemId: true,
+        claimantId: true,
+        status: true,
+        secretDetails: true,
+        confirmedAt: true,
+        createdAt: true,
+        updatedAt: true,
         claimant: {
           select: {
             id: true,
@@ -112,10 +143,10 @@ export class ClaimController {
         handoffPin: {
           select: {
             id: true,
-            code: true,
             expiresAt: true,
             isUsed: true,
             attempts: true,
+            maxAttempts: true,
           },
         },
       },
@@ -129,9 +160,18 @@ export class ClaimController {
     const userId = req.user!.id;
     const userRole = req.user!.role;
 
+    // SEC-03 & SEC-06: Projeção segura sem 'code' ou 'securityCode'
     const claim = await prisma.claim.findUnique({
       where: { id },
-      include: {
+      select: {
+        id: true,
+        itemId: true,
+        claimantId: true,
+        status: true,
+        secretDetails: true,
+        confirmedAt: true,
+        createdAt: true,
+        updatedAt: true,
         item: {
           include: {
             category: true,
@@ -148,7 +188,15 @@ export class ClaimController {
             avatarUrl: true,
           },
         },
-        handoffPin: true,
+        handoffPin: {
+          select: {
+            id: true,
+            expiresAt: true,
+            isUsed: true,
+            attempts: true,
+            maxAttempts: true,
+          },
+        },
       },
     });
 
@@ -193,17 +241,18 @@ export class ClaimController {
     let generatedPinCode: string | null = null;
 
     if (status === 'APPROVED') {
-      // Generate a secure 6-digit numeric PIN
-      generatedPinCode = Math.floor(100000 + Math.random() * 900000).toString();
+      // SEC-03: Geração com crypto.randomInt seguro
+      generatedPinCode = generateSecurePin();
+      const hashedPin = await hashPin(generatedPinCode);
 
       const expiresAt = new Date();
-      expiresAt.setHours(expiresAt.getHours() + 48); // Valid for 48h
+      expiresAt.setHours(expiresAt.getHours() + 48); // Válido por 48h
 
       if (claim.handoffPin) {
         await prisma.handoffPin.update({
           where: { claimId: claim.id },
           data: {
-            code: generatedPinCode,
+            code: hashedPin,
             expiresAt,
             attempts: 0,
             isUsed: false,
@@ -213,7 +262,7 @@ export class ClaimController {
         await prisma.handoffPin.create({
           data: {
             claimId: claim.id,
-            code: generatedPinCode,
+            code: hashedPin,
             expiresAt,
             attempts: 0,
             maxAttempts: 3,
@@ -222,22 +271,22 @@ export class ClaimController {
         });
       }
 
-      // Update claim
+      // Atualiza status da claim sem persistir o PIN em texto claro
       await prisma.claim.update({
         where: { id },
         data: {
           status: ClaimStatus.APPROVED,
-          securityCode: generatedPinCode,
+          securityCode: null, // Nunca persiste PIN claro em securityCode
         },
       });
 
-      // Notify claimant with PIN instructions
+      // Notifica o solicitante (claimant) com o PIN claro de forma confidencial
       await prisma.notification.create({
         data: {
           userId: claim.claimantId,
           type: NotificationType.CLAIM_REQUEST,
           title: 'Sua solicitação de retirada foi aprovada! 🔐',
-          message: `Sua posse do item "${claim.item.title}" foi aprovada! Use o código PIN ${generatedPinCode} para retirar seu pertence.`,
+          message: `Sua posse do item "${claim.item.title}" foi aprovada! Use o código PIN ${generatedPinCode} para retirar seu pertence. Guarde este código com segurança.`,
           referenceId: claim.itemId,
         },
       });
@@ -247,6 +296,7 @@ export class ClaimController {
         where: { id },
         data: {
           status: ClaimStatus.REJECTED,
+          securityCode: null,
         },
       });
 
@@ -263,12 +313,32 @@ export class ClaimController {
 
     const updatedClaim = await prisma.claim.findUnique({
       where: { id },
-      include: { handoffPin: true },
+      select: {
+        id: true,
+        itemId: true,
+        claimantId: true,
+        status: true,
+        secretDetails: true,
+        confirmedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        handoffPin: {
+          select: {
+            id: true,
+            expiresAt: true,
+            isUsed: true,
+            attempts: true,
+            maxAttempts: true,
+          },
+        },
+      },
     });
 
     res.json({
-      message: status === 'APPROVED' ? 'Solicitação aprovada e PIN de 6 dígitos gerado com sucesso!' : 'Solicitação rejeitada.',
+      message: status === 'APPROVED' ? 'Solicitação aprovada e PIN seguro de 6 dígitos gerado com sucesso!' : 'Solicitação rejeitada.',
       claim: updatedClaim,
+      // Retorna o PIN em texto claro UMA ÚNICA VEZ exclusivamente na resposta imediata da aprovação
+      ...(generatedPinCode ? { pin: generatedPinCode } : {}),
     });
   }
 
@@ -299,33 +369,39 @@ export class ClaimController {
     }
 
     if (!claim.handoffPin) {
-      throw new AppError('Nenhum código PIN foi gerado para esta solicitação.', 400);
+      throw new AppError('Nenhum código PIN foi gerado para esta solicitação.', 400, 'INVALID_PIN');
     }
 
     if (claim.handoffPin.isUsed) {
-      throw new AppError('Este código PIN de entrega já foi utilizado.', 400);
+      throw new AppError('Este código PIN de entrega já foi utilizado.', 400, 'INVALID_PIN');
     }
 
     if (claim.handoffPin.expiresAt < new Date()) {
-      throw new AppError('O código PIN de entrega expirou. Solicite a geração de um novo código.', 400);
+      throw new AppError('O código PIN de entrega expirou. Solicite a geração de um novo código.', 400, 'EXPIRED_PIN');
     }
 
     if (claim.handoffPin.attempts >= claim.handoffPin.maxAttempts) {
-      throw new AppError('Número máximo de tentativas incorretas excedido para este PIN.', 400);
+      throw new AppError('Número máximo de tentativas incorretas excedido para este PIN.', 400, 'PIN_ATTEMPTS_EXCEEDED');
     }
 
-    // Validate PIN code
-    if (claim.handoffPin.code !== code.trim()) {
+    // Validação segura com verificação de hash do PIN
+    const isPinValid = await verifyPin(code.trim(), claim.handoffPin.code);
+
+    if (!isPinValid) {
       await prisma.handoffPin.update({
         where: { id: claim.handoffPin.id },
         data: { attempts: { increment: 1 } },
       });
 
       const remainingAttempts = claim.handoffPin.maxAttempts - (claim.handoffPin.attempts + 1);
-      throw new AppError(`Código PIN incorreto. Tentativas restantes: ${Math.max(0, remainingAttempts)}.`, 400);
+      throw new AppError(
+        `Código PIN incorreto. Tentativas restantes: ${Math.max(0, remainingAttempts)}.`,
+        400,
+        'INVALID_PIN'
+      );
     }
 
-    // PIN MATCHED! Execute final handoff transaction
+    // PIN MATCHED! Transação atômica final
     await prisma.$transaction([
       prisma.handoffPin.update({
         where: { id: claim.handoffPin.id },
@@ -346,19 +422,19 @@ export class ClaimController {
           resolvedById: userId,
         },
       }),
-      // Award 20 Unopoints to author/staff resolving return
+      // +20 Unopoints para quem entrega o item
       prisma.user.update({
         where: { id: userId },
         data: { reputationScore: { increment: 20 } },
       }),
-      // Award 5 Unopoints to claimant for successful retrieval
+      // +5 Unopoints para o solicitante que resgata
       prisma.user.update({
         where: { id: claim.claimantId },
         data: { reputationScore: { increment: 5 } },
       }),
     ]);
 
-    // Send confirmation notification to claimant
+    // Notificação ao solicitante
     await prisma.notification.create({
       data: {
         userId: claim.claimantId,

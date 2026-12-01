@@ -144,6 +144,10 @@ model Item {
   likes   ItemLike[]
   savedBy SavedItem[]
 
+  @@index([status, type, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@index([blockId, status])
+  @@index([categoryId, status])
   @@index([type, status])
   @@index([blockId])
   @@index([categoryId])
