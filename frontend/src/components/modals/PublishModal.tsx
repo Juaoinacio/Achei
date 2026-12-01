@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CampusBlock, Category, ItemType } from '../../types';
 import { createItem, uploadImageToCloudinary } from '../../services/api';
 import { Dialog, Button, Input, Textarea, Badge } from '../ui';
@@ -12,6 +12,9 @@ interface PublishModalProps {
   blocks: CampusBlock[];
   categories: Category[];
 }
+
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 
 export const PublishModal: React.FC<PublishModalProps> = ({
   isOpen,
@@ -27,6 +30,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
   const [blockId, setBlockId] = useState(blocks[0]?.id || '');
   const [specificLocation, setSpecificLocation] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
+  const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [hasReward, setHasReward] = useState(false);
   const [isUnderStaffCustody, setIsUnderStaffCustody] = useState(false);
@@ -34,37 +38,78 @@ export const PublishModal: React.FC<PublishModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Cleanup local object URL
+  useEffect(() => {
+    return () => {
+      if (localPreviewUrl) {
+        URL.revokeObjectURL(localPreviewUrl);
+      }
+    };
+  }, [localPreviewUrl]);
+
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setErrorMsg('Formato inválido. Envie apenas imagens JPEG, PNG ou WEBP (SVG não é permitido).');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setErrorMsg('A imagem excede o limite máximo permitido de 5MB.');
+      e.target.value = '';
+      return;
+    }
+
+    if (localPreviewUrl) {
+      URL.revokeObjectURL(localPreviewUrl);
+    }
+    const preview = URL.createObjectURL(file);
+    setLocalPreviewUrl(preview);
 
     setUploadingImage(true);
     setErrorMsg('');
     try {
       const res = await uploadImageToCloudinary(file, 'items');
       setPhotoUrl(res.url);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao enviar imagem para o Cloudinary.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar imagem para o Cloudinary.';
+      setErrorMsg(msg);
     } finally {
       setUploadingImage(false);
     }
   }
 
+  function handleRemovePhoto() {
+    if (localPreviewUrl) {
+      URL.revokeObjectURL(localPreviewUrl);
+      setLocalPreviewUrl(null);
+    }
+    setPhotoUrl('');
+  }
+
   // Sincronizar defaults quando modal abre ou quando categorias e blocos carregam
-  React.useEffect(() => {
+  useEffect(() => {
     if (isOpen) {
-      if ((!categoryId || !categories.some((c) => c.id === categoryId)) && categories.length > 0) {
-        setCategoryId(categories[0].id);
-      }
-      if ((!blockId || !blocks.some((b) => b.id === blockId)) && blocks.length > 0) {
-        setBlockId(blocks[0].id);
-      }
-      setErrorMsg('');
+      const timer = setTimeout(() => {
+        if ((!categoryId || !categories.some((c) => c.id === categoryId)) && categories.length > 0) {
+          setCategoryId(categories[0].id);
+        }
+        if ((!blockId || !blocks.some((b) => b.id === blockId)) && blocks.length > 0) {
+          setBlockId(blocks[0].id);
+        }
+        setErrorMsg('');
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen, categories, blocks, categoryId, blockId]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
+
     if (!title.trim() || !description.trim()) {
       setErrorMsg('Por favor, preencha o título e a descrição do pertence.');
       return;
@@ -103,18 +148,21 @@ export const PublishModal: React.FC<PublishModalProps> = ({
       setTitle('');
       setDescription('');
       setSpecificLocation('');
-      setPhotoUrl('');
+      handleRemovePhoto();
       setHasReward(false);
       setIsUnderStaffCustody(false);
 
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao publicar item. Verifique sua conexão.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao publicar item. Verifique sua conexão.';
+      setErrorMsg(msg);
     } finally {
       setSubmitting(false);
     }
   }
+
+  const previewImage = localPreviewUrl || photoUrl;
 
   const footer = (
     <>
@@ -134,6 +182,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
         leftIcon="bx-send"
         onClick={handleSubmit}
         isLoading={submitting}
+        disabled={submitting || uploadingImage}
       >
         Publicar no Feed
       </Button>
@@ -169,24 +218,26 @@ export const PublishModal: React.FC<PublishModalProps> = ({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              disabled={submitting}
               onClick={() => setType('LOST')}
-              className={`py-2.5 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`py-2.5 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
                 type === 'LOST'
                   ? 'border-amber-500 bg-amber-50 text-amber-800'
                   : 'border-brand-gray bg-white text-slate-600 hover:border-slate-300'
-              }`}
+              } disabled:opacity-50`}
             >
               <i className="bx bx-search-alt text-base"></i>
               <span>Eu Perdi (Perdido)</span>
             </button>
             <button
               type="button"
+              disabled={submitting}
               onClick={() => setType('FOUND')}
-              className={`py-2.5 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              className={`py-2.5 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
                 type === 'FOUND'
                   ? 'border-brand-blue bg-blue-50 text-brand-blue'
                   : 'border-brand-gray bg-white text-slate-600 hover:border-slate-300'
-              }`}
+              } disabled:opacity-50`}
             >
               <i className="bx bx-check-circle text-base"></i>
               <span>Eu Achei (Achado)</span>
@@ -200,6 +251,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Ex: Fone JBL Tune 510 Preto, Carteira de Couro..."
+          disabled={submitting}
           required
         />
 
@@ -209,8 +261,9 @@ export const PublishModal: React.FC<PublishModalProps> = ({
             <label className="block text-xs font-bold text-brand-dark">Categoria</label>
             <select
               value={categoryId}
+              disabled={submitting}
               onChange={(e) => setCategoryId(e.target.value)}
-              className="w-full px-3 py-2.5 bg-slate-50 border border-brand-gray rounded-xl text-xs text-brand-dark focus:bg-white focus:border-brand-blue outline-none transition-all"
+              className="w-full px-3 py-2.5 bg-slate-50 border border-brand-gray rounded-xl text-xs text-brand-dark focus:bg-white focus:border-brand-blue outline-none transition-all disabled:opacity-50 min-h-[44px]"
             >
               {categories.map((cat) => (
                 <option key={cat.id} value={cat.id}>
@@ -224,8 +277,9 @@ export const PublishModal: React.FC<PublishModalProps> = ({
             <label className="block text-xs font-bold text-brand-dark">Bloco do Campus</label>
             <select
               value={blockId}
+              disabled={submitting}
               onChange={(e) => setBlockId(e.target.value)}
-              className="w-full px-3 py-2.5 bg-slate-50 border border-brand-gray rounded-xl text-xs text-brand-dark focus:bg-white focus:border-brand-blue outline-none transition-all"
+              className="w-full px-3 py-2.5 bg-slate-50 border border-brand-gray rounded-xl text-xs text-brand-dark focus:bg-white focus:border-brand-blue outline-none transition-all disabled:opacity-50 min-h-[44px]"
             >
               {blocks.map((blk) => (
                 <option key={blk.id} value={blk.id}>
@@ -243,6 +297,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Ex: Esqueci na bancada 4 do Laboratório de Redes logo após o intervalo das 20h30..."
+          disabled={submitting}
           required
         />
 
@@ -253,33 +308,35 @@ export const PublishModal: React.FC<PublishModalProps> = ({
           value={specificLocation}
           onChange={(e) => setSpecificLocation(e.target.value)}
           placeholder="Ex: Sala 204, 2º Andar, próximo aos bebedouros"
+          disabled={submitting}
         />
 
-        {/* Upload de Foto via Cloudinary */}
+        {/* Upload de Foto via Cloudinary com Preview Instantâneo Local */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="block text-xs font-bold text-brand-dark">Foto do Pertence</label>
             <span className="text-[10px] text-slate-400 font-medium">Cloudinary • achei/items</span>
           </div>
 
-          {photoUrl ? (
+          {previewImage ? (
             <div className="rounded-xl border border-brand-gray overflow-hidden bg-slate-50 p-2.5 flex items-center gap-3">
               <img
-                src={photoUrl}
+                src={previewImage}
                 alt="Preview do item"
                 className="w-14 h-14 object-cover rounded-lg border border-brand-gray shrink-0"
               />
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-bold text-brand-dark flex items-center gap-1">
                   <i className="bx bx-check-circle text-amber-600"></i>
-                  Foto anexada
+                  {uploadingImage ? 'Enviando imagem...' : 'Foto selecionada'}
                 </p>
-                <p className="text-[10px] text-slate-400 truncate">{photoUrl}</p>
+                <p className="text-[10px] text-slate-400 truncate">{photoUrl || 'Carregamento local ativo'}</p>
               </div>
               <button
                 type="button"
-                onClick={() => setPhotoUrl('')}
-                className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                onClick={handleRemovePhoto}
+                disabled={submitting}
+                className="px-2.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer min-h-[36px]"
               >
                 Remover
               </button>
@@ -289,16 +346,16 @@ export const PublishModal: React.FC<PublishModalProps> = ({
               <label className="flex flex-col items-center justify-center border-2 border-dashed border-brand-gray hover:border-brand-blue rounded-xl p-4 cursor-pointer bg-slate-50 hover:bg-white transition-all text-center group">
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   onChange={handleFileChange}
-                  disabled={uploadingImage}
+                  disabled={uploadingImage || submitting}
                   className="hidden"
                 />
                 <i className={`bx ${uploadingImage ? 'bx-loader-alt bx-spin text-brand-blue' : 'bx-cloud-upload text-slate-400 group-hover:text-brand-blue'} text-3xl mb-1 transition-colors`}></i>
                 <p className="text-xs font-bold text-brand-dark group-hover:text-brand-blue">
                   {uploadingImage ? 'Enviando imagem para o Cloudinary...' : 'Clique para selecionar foto ou tirar pelo celular'}
                 </p>
-                <p className="text-[10px] text-slate-400 mt-0.5">JPEG, PNG ou WEBP (máx. 10MB)</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">JPEG, PNG ou WEBP (máx. 5MB)</p>
               </label>
 
               {/* Opção alternativa: URL direta */}
@@ -307,9 +364,10 @@ export const PublishModal: React.FC<PublishModalProps> = ({
                 <input
                   type="url"
                   value={photoUrl}
+                  disabled={submitting}
                   onChange={(e) => setPhotoUrl(e.target.value)}
                   placeholder="https://... (URL da foto externa)"
-                  className="flex-1 px-3 py-1.5 bg-slate-50 border border-brand-gray rounded-lg text-xs text-brand-dark placeholder-slate-400 focus:bg-white focus:border-brand-blue outline-none"
+                  className="flex-1 px-3 py-1.5 bg-slate-50 border border-brand-gray rounded-lg text-xs text-brand-dark placeholder-slate-400 focus:bg-white focus:border-brand-blue outline-none min-h-[36px]"
                 />
               </div>
             </div>
@@ -322,6 +380,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
             <input
               type="checkbox"
               checked={hasReward}
+              disabled={submitting}
               onChange={(e) => setHasReward(e.target.checked)}
               className="rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
             />
@@ -338,6 +397,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
               <input
                 type="checkbox"
                 checked={isUnderStaffCustody}
+                disabled={submitting}
                 onChange={(e) => setIsUnderStaffCustody(e.target.checked)}
                 className="rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
               />
@@ -351,6 +411,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
               <Input
                 label="Local da Custódia"
                 value={custodyLocation}
+                disabled={submitting}
                 onChange={(e) => setCustodyLocation(e.target.value)}
                 placeholder="Ex: Balcão da Portaria Bloco R"
               />

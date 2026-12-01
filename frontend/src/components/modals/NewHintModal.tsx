@@ -28,6 +28,7 @@ export const NewHintModal: React.FC<NewHintModalProps> = ({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     if (!item) return;
     if (!content.trim()) {
       setErrorMsg('Por favor, informe os detalhes do comentário para ajudar.');
@@ -50,8 +51,9 @@ export const NewHintModal: React.FC<NewHintModalProps> = ({
       setContent('');
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao enviar comentário. Tente novamente.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar comentário. Tente novamente.';
+      setErrorMsg(msg);
     } finally {
       setSubmitting(false);
     }

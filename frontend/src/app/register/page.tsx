@@ -53,8 +53,9 @@ export default function RegisterPage() {
 
       saveAuthSession(res.token, res.user);
       router.push('/');
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao criar conta. O e-mail informado já pode estar em uso.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao criar conta. O e-mail informado já pode estar em uso.';
+      setErrorMsg(msg);
     } finally {
       setLoading(false);
     }

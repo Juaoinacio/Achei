@@ -1,6 +1,18 @@
-import { CampusBlock, Category, Course, FeedResponse, Hint, Item, ItemStatus } from '../types';
+import { CampusBlock, Category, Course, FeedResponse, Hint, Item, ItemStatus, UserSummary } from '../types';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api';
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
 
 function getHeaders(customHeaders: Record<string, string> = {}): HeadersInit {
   const headers: Record<string, string> = {
@@ -28,11 +40,15 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
 
     if (!response.ok) {
       let errorMessage = `Erro HTTP: ${response.status}`;
+      let errorCode: string | undefined;
       try {
         const errorData = await response.json();
         if (errorData.message) errorMessage = errorData.message;
+        if (typeof errorData.code === 'string') errorCode = errorData.code;
         if (errorData.errors && Array.isArray(errorData.errors) && errorData.errors.length > 0) {
-          const details = errorData.errors.map((e: any) => `${e.field ? `${e.field}: ` : ''}${e.message}`).join(', ');
+          const details = errorData.errors
+            .map((e: { field?: string; message: string }) => `${e.field ? `${e.field}: ` : ''}${e.message}`)
+            .join(', ');
           errorMessage = `${errorData.message} (${details})`;
         }
       } catch {
@@ -43,15 +59,22 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
         clearAuthSession();
       }
 
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, response.status, errorCode);
     }
 
     return await response.json();
-  } catch (err: any) {
-    if (err.message !== 'Token de autenticação não fornecido.') {
-      console.error(`[API Fetch Error] ${url}:`, err.message || err);
+  } catch (err: unknown) {
+    if (err instanceof ApiError) {
+      if (err.message !== 'Token de autenticação não fornecido.') {
+        console.error(`[API Fetch Error] ${url}:`, err.message);
+      }
+      throw err;
     }
-    throw new Error(err.message || 'Falha na conexão com a API da Unochapecó.');
+    const error = err as Error;
+    if (error.message !== 'Token de autenticação não fornecido.') {
+      console.error(`[API Fetch Error] ${url}:`, error.message || error);
+    }
+    throw new Error(error.message || 'Falha na conexão com a API da Unochapecó.');
   }
 }
 
@@ -70,6 +93,8 @@ export interface GetItemsFilters {
   status?: ItemStatus | 'ALL';
   page?: number;
   limit?: number;
+  view?: 'compact';
+  cursor?: string;
 }
 
 export async function getFeedItems(filters: GetItemsFilters = {}): Promise<FeedResponse> {
@@ -85,6 +110,8 @@ export async function getFeedItems(filters: GetItemsFilters = {}): Promise<FeedR
   if (filters.status) params.append('status', filters.status);
   if (filters.page) params.append('page', String(filters.page));
   if (filters.limit) params.append('limit', String(filters.limit));
+  if (filters.view) params.append('view', filters.view);
+  if (filters.cursor) params.append('cursor', filters.cursor);
 
   const qs = params.toString();
   return fetchApi<FeedResponse>(`/items${qs ? `?${qs}` : ''}`);
@@ -178,8 +205,8 @@ export async function getCourses(): Promise<Course[]> {
 // PISTAS E REIVINDICAÇÕES (CLAIMS & PIN)
 // ==========================================
 
-export async function submitHint(itemId: string, content: string): Promise<any> {
-  return fetchApi(`/items/${itemId}/hints`, {
+export async function submitHint(itemId: string, content: string): Promise<{ message?: string; hint?: Hint }> {
+  return fetchApi<{ message?: string; hint?: Hint }>(`/items/${itemId}/hints`, {
     method: 'POST',
     body: JSON.stringify({ content }),
   });
@@ -189,26 +216,26 @@ export async function getItemHints(itemId: string): Promise<Hint[]> {
   return fetchApi<Hint[]>(`/items/${itemId}/hints`);
 }
 
-export async function markHintHelpful(hintId: string): Promise<any> {
+export async function markHintHelpful(hintId: string): Promise<unknown> {
   return fetchApi(`/hints/${hintId}/helpful`, {
     method: 'PATCH',
   });
 }
 
-export async function deleteHint(hintId: string): Promise<any> {
+export async function deleteHint(hintId: string): Promise<unknown> {
   return fetchApi(`/hints/${hintId}`, {
     method: 'DELETE',
   });
 }
 
-export async function submitClaim(itemId: string, secretDetails: string): Promise<any> {
+export async function submitClaim(itemId: string, secretDetails: string): Promise<unknown> {
   return fetchApi(`/items/${itemId}/claims`, {
     method: 'POST',
     body: JSON.stringify({ secretDetails }),
   });
 }
 
-export async function confirmPinDelivery(claimId: string, code: string): Promise<any> {
+export async function confirmPinDelivery(claimId: string, code: string): Promise<unknown> {
   return fetchApi(`/claims/${claimId}/confirm`, {
     method: 'POST',
     body: JSON.stringify({ code }),
@@ -233,7 +260,7 @@ export interface RegisterDto {
 
 export interface AuthResponse {
   token: string;
-  user: any;
+  user: UserSummary;
 }
 
 export async function loginUser(data: LoginDto): Promise<AuthResponse> {
@@ -250,11 +277,12 @@ export async function registerUser(data: RegisterDto): Promise<AuthResponse> {
   });
 }
 
-export function saveAuthSession(token: string, user: any): void {
+export function saveAuthSession(token: string, user: UserSummary): void {
   if (typeof window !== 'undefined') {
     localStorage.setItem('achei_token', token);
     localStorage.setItem('achei_user', JSON.stringify(user));
-    document.cookie = `achei_token=${token}; path=/; max-age=604800; SameSite=Lax`;
+    const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `achei_token=${token}; path=/; max-age=604800; SameSite=Lax${secureAttr}`;
   }
 }
 
@@ -274,7 +302,8 @@ export function clearAuthSession(): void {
   if (typeof window !== 'undefined') {
     localStorage.removeItem('achei_token');
     localStorage.removeItem('achei_user');
-    document.cookie = 'achei_token=; path=/; max-age=0; SameSite=Lax';
+    const secureAttr = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `achei_token=; path=/; max-age=0; SameSite=Lax${secureAttr}`;
   }
 }
 
@@ -289,12 +318,12 @@ export function isAuthenticated(): boolean {
   return !!getAuthToken();
 }
 
-export function getCurrentUser(): any | null {
+export function getCurrentUser(): UserSummary | null {
   if (typeof window !== 'undefined') {
     const userStr = localStorage.getItem('achei_user');
     if (userStr) {
       try {
-        return JSON.parse(userStr);
+        return JSON.parse(userStr) as UserSummary;
       } catch {
         return null;
       }
@@ -307,9 +336,9 @@ export function getCurrentUser(): any | null {
 // PERFIL DO USUÁRIO & ITENS PESSOAIS
 // ==========================================
 
-export async function getMyProfile(): Promise<any> {
+export async function getMyProfile(): Promise<UserSummary | null> {
   if (!getAuthToken()) return null;
-  return fetchApi<any>('/users/me');
+  return fetchApi<UserSummary>('/users/me');
 }
 
 export interface UpdateProfileDto {
@@ -322,8 +351,8 @@ export interface UpdateProfileDto {
   frequentedBlockIds?: string[];
 }
 
-export async function updateMyProfile(data: UpdateProfileDto): Promise<any> {
-  const res = await fetchApi<any>('/users/me', {
+export async function updateMyProfile(data: UpdateProfileDto): Promise<UserSummary> {
+  const res = await fetchApi<{ user?: UserSummary } & UserSummary>('/users/me', {
     method: 'PUT',
     body: JSON.stringify(data),
   });
@@ -349,22 +378,32 @@ export async function getMySavedItems(): Promise<Item[]> {
 // RANKING E BADGES
 // ==========================================
 
-export async function getLeaderboard(): Promise<any> {
-  return fetchApi<any>('/rankings');
+export async function getLeaderboard(): Promise<unknown> {
+  return fetchApi<unknown>('/rankings');
 }
 
-export async function getBadgesList(): Promise<any> {
-  return fetchApi<any>('/badges');
+export async function getBadgesList(): Promise<unknown> {
+  return fetchApi<unknown>('/badges');
 }
 
 // ==========================================
 // UPLOAD DE IMAGENS (CLOUDINARY)
 // ==========================================
 
+export interface UploadImageResponse {
+  url: string;
+  publicId: string;
+  thumbnailUrl?: string;
+  optimizedUrl?: string;
+  format?: string;
+  width?: number;
+  height?: number;
+}
+
 export async function uploadImageToCloudinary(
   file: File,
   folder: 'items' | 'users' | 'banners' | 'brands' = 'items'
-): Promise<{ url: string; publicId: string; format?: string; width?: number; height?: number }> {
+): Promise<UploadImageResponse> {
   const formData = new FormData();
   formData.append('file', file);
   formData.append('folder', folder);
@@ -383,13 +422,39 @@ export async function uploadImageToCloudinary(
 
   if (!response.ok) {
     let errorMessage = 'Falha no upload da imagem para o Cloudinary.';
+    let errorCode: string | undefined;
     try {
       const errorData = await response.json();
       if (errorData.message) errorMessage = errorData.message;
+      if (typeof errorData.code === 'string') errorCode = errorData.code;
     } catch {
       // Ignora erro de parse
     }
-    throw new Error(errorMessage);
+
+    if (response.status === 401) {
+      if (typeof window !== 'undefined') {
+        clearAuthSession();
+      }
+      throw new ApiError(
+        errorMessage !== 'Falha no upload da imagem para o Cloudinary.'
+          ? errorMessage
+          : 'Sua sessão expirou. Faça login novamente para enviar imagens.',
+        401,
+        errorCode || 'UNAUTHORIZED'
+      );
+    }
+
+    if (response.status === 429) {
+      throw new ApiError(
+        errorMessage !== 'Falha no upload da imagem para o Cloudinary.'
+          ? errorMessage
+          : 'Muitos uploads em sequência. Aguarde alguns instantes e tente novamente.',
+        429,
+        errorCode || 'RATE_LIMIT_EXCEEDED'
+      );
+    }
+
+    throw new ApiError(errorMessage, response.status, errorCode);
   }
 
   return await response.json();

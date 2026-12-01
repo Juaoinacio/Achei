@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { loginUser, saveAuthSession } from '../../services/api';
 import { Button, Input } from '../../components/ui';
+import { sanitizeRedirect } from '../../utils/redirect';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -15,15 +16,16 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Se já houver sessão ativa, sincroniza cookie e redireciona
+  // Se já houver sessão ativa, sincroniza cookie e redireciona com sanitização
   useEffect(() => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('achei_token') : null;
     const user = typeof window !== 'undefined' ? localStorage.getItem('achei_user') : null;
     if (token && user) {
-      document.cookie = `achei_token=${token}; path=/; max-age=604800; SameSite=Lax`;
+      const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie = `achei_token=${token}; path=/; max-age=604800; SameSite=Lax${secureFlag}`;
       const params = new URLSearchParams(window.location.search);
       const redirectParam = params.get('redirect');
-      router.push(redirectParam && redirectParam !== '/login' ? redirectParam : '/');
+      router.push(sanitizeRedirect(redirectParam));
     }
   }, [router]);
 
@@ -41,18 +43,16 @@ export default function LoginPage() {
       const res = await loginUser({ email: email.trim(), password });
       saveAuthSession(res.token, res.user);
 
-      let targetUrl = '/';
+      let redirectParam: string | null = null;
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
-        const redirectParam = params.get('redirect');
-        if (redirectParam && redirectParam !== '/login') {
-          targetUrl = redirectParam;
-        }
+        redirectParam = params.get('redirect');
       }
 
-      router.push(targetUrl);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Credenciais inválidas. Verifique seu e-mail e senha.');
+      router.push(sanitizeRedirect(redirectParam));
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Credenciais inválidas. Verifique seu e-mail e senha.';
+      setErrorMsg(msg);
     } finally {
       setLoading(false);
     }

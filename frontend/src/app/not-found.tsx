@@ -2,11 +2,9 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Button, Card, Badge } from '../components/ui';
 
 export default function NotFoundPage() {
-  const router = useRouter();
 
   return (
     <div className="bg-brand-bg text-brand-dark font-sans min-h-screen flex flex-col justify-between selection:bg-brand-yellow selection:text-brand-dark">

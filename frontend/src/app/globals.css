@@ -1,6 +1,15 @@
 @import "tailwindcss";
 @import "boxicons/css/boxicons.min.css";
 
+:root {
+  --m-in: 150ms;
+  --m-out: 120ms;
+  --m-press: 90ms;
+  --m-slide: 240ms;
+  --m-ease: cubic-bezier(.2, .8, .2, 1);
+  --m-ease-enter: cubic-bezier(.22, 1, .36, 1);
+}
+
 @theme {
   --color-brand-blue: #1C4398;
   --color-brand-blueHover: #153375;
@@ -46,6 +55,48 @@
   scrollbar-width: none;
 }
 
+/* Taste-Skill Wave Shimmer (Zero flicker, zero CLS) */
+@keyframes shimmerWave {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.animate-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: shimmerWave 1.6s infinite var(--m-ease, cubic-bezier(.2, .8, .2, 1));
+}
+
+/* Taste-Skill Empty State Soft Float (--m-bob) */
+@keyframes bobFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-bob {
+  animation: bobFloat 3s ease-in-out infinite;
+}
+
 /* Toast Animations */
 @keyframes toastSlideIn {
   0% {
@@ -64,10 +115,10 @@
 
 @keyframes toastProgress {
   from {
-    width: 100%;
+    transform: scaleX(1);
   }
   to {
-    width: 0%;
+    transform: scaleX(0);
   }
 }
 
@@ -95,7 +146,21 @@
 }
 
 .animate-toast-progress {
+  transform-origin: left;
+  will-change: transform;
   animation-name: toastProgress;
   animation-timing-function: linear;
   animation-fill-mode: forwards;
+}
+
+/* Global Prefers-Reduced-Motion accessibility reset */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

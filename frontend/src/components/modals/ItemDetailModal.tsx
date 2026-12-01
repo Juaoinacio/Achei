@@ -75,23 +75,23 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   // Sincroniza dados ao abrir o modal
   useEffect(() => {
     if (!isOpen || !item) {
-      setHints([]);
-      setNewComment('');
-      setCommentError('');
       return;
     }
 
-    setLiked(item.isLiked ?? false);
-    setLikeCount(item._count?.likes ?? 0);
-    setSaved(item.isSaved ?? false);
+    const timer = setTimeout(() => {
+      setLiked(item.isLiked ?? false);
+      setLikeCount(item._count?.likes ?? 0);
+      setSaved(item.isSaved ?? false);
 
-    if (item.hints && item.hints.length > 0) {
-      const sorted = [...item.hints].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-      );
-      setHints(sorted);
-    }
+      if (item.hints && item.hints.length > 0) {
+        const sorted = [...item.hints].sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        setHints(sorted);
+      }
+    }, 0);
 
+    let isMounted = true;
     async function loadHints() {
       setLoadingHints(true);
       try {
@@ -99,11 +99,15 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         const sorted = [...data].sort(
           (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
-        setHints(sorted);
-      } catch (err: any) {
+        if (isMounted) {
+          setHints(sorted);
+        }
+      } catch (err: unknown) {
         console.error('Erro ao carregar comentários:', err);
       } finally {
-        setLoadingHints(false);
+        if (isMounted) {
+          setLoadingHints(false);
+        }
       }
     }
 
@@ -114,6 +118,11 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         commentInputRef.current?.focus();
       }, 200);
     }
+
+    return () => {
+      clearTimeout(timer);
+      isMounted = false;
+    };
   }, [isOpen, item, autoFocusComment]);
 
   // Bloqueio de scroll do body e tecla Escape
@@ -196,8 +205,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       }
       setNewComment('');
       if (onItemUpdated) onItemUpdated();
-    } catch (err: any) {
-      setCommentError(err.message || 'Erro ao publicar comentário.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao publicar comentário.';
+      setCommentError(msg);
     } finally {
       setSubmittingComment(false);
     }
@@ -212,8 +222,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         prev.map((h) => (h.id === hintId ? { ...h, isHelpful: true } : h))
       );
       if (onItemUpdated) onItemUpdated();
-    } catch (err: any) {
-      setCommentError(err.message || 'Erro ao marcar comentário como útil.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao marcar comentário como útil.';
+      setCommentError(msg);
     } finally {
       setMarkingHelpfulId(null);
     }
@@ -237,8 +248,8 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         />
       )}
 
-      {/* Modal Container inspirado no Instagram (tamanho fixo estático) */}
-      <div className="relative bg-white rounded-2xl w-full max-w-5xl h-[92vh] sm:h-[88vh] lg:h-[650px] shadow-2xl overflow-hidden z-10 flex flex-col lg:grid lg:grid-cols-12 animate-in zoom-in-95 duration-150 border-0">
+      {/* Modal Container responsivo com max-h-[85vh] elástico para notebooks */}
+      <div className="relative bg-white rounded-2xl w-full max-w-5xl max-h-[85vh] h-[85vh] shadow-2xl overflow-hidden z-10 flex flex-col lg:grid lg:grid-cols-12 animate-in zoom-in-95 duration-150 border-0">
         
         {/* Botão Fechar Mobile Flutuante */}
         <button
@@ -253,11 +264,11 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
         {/* COLUNA ESQUERDA (Visual da Imagem) - Fundo Claro     */}
         {/* ==================================================== */}
         <div className="lg:col-span-7 bg-slate-100/90 relative flex flex-col items-center justify-center p-4 sm:p-6 overflow-hidden h-[260px] sm:h-[320px] lg:h-full lg:border-r border-b lg:border-b-0 border-slate-200/80">
-          {/* Imagem ou Ilustração de Placeholder */}
-          {item.photoUrl ? (
+          {/* Imagem em alta resolução (prioriza photoUrl/imageUrl antes de thumbnailUrl) ou Placeholder */}
+          {(item.photoUrl || item.imageUrl || item.thumbnailUrl) ? (
             <div className="w-full h-full flex items-center justify-center p-2 overflow-hidden">
               <img
-                src={item.photoUrl}
+                src={item.photoUrl || item.imageUrl || item.thumbnailUrl || ''}
                 alt={item.title}
                 className="max-w-full max-h-full object-contain rounded-xl shadow-xs"
               />
@@ -367,15 +378,15 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               {/* Badges de Tipo e Status */}
               <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
                 {item.status === 'RETURNED' ? (
-                  <Badge variant="returned" size="sm" icon="bx-check-double">
+                  <Badge variant="returned" size="sm">
                     {isLost ? 'RECUPERADO' : 'DEVOLVIDO'}
                   </Badge>
                 ) : isLost ? (
-                  <Badge variant="lost" size="sm" icon="bx-help-circle">
+                  <Badge variant="lost" size="sm">
                     PERDIDO
                   </Badge>
                 ) : (
-                  <Badge variant="found" size="sm" icon="bx-check-circle">
+                  <Badge variant="found" size="sm">
                     ACHADO
                   </Badge>
                 )}
@@ -415,10 +426,10 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               )}
             </div>
 
-            {/* Banner de Item Concluído/Resolvido */}
+            {/* Banner de Item Concluído/Resolvido (Zero Verde) */}
             {item.status === 'RETURNED' && (
-              <div className="mt-2.5 p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-xs text-emerald-900 font-medium">
-                <i className="bx bx-check-double text-lg text-emerald-700 shrink-0"></i>
+              <div className="mt-2.5 p-2.5 bg-brand-blueLight border border-brand-blue/30 rounded-xl flex items-center gap-2 text-xs text-brand-blue font-medium">
+                <i className="bx bx-check-double text-lg text-brand-blue shrink-0"></i>
                 <span>
                   Este pertence foi marcado como <strong>{isLost ? 'recuperado pelo dono' : 'devolvido'}</strong> e o caso está encerrado com sucesso.
                 </span>
@@ -564,7 +575,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               {/* Botões de Ação Principal */}
               <div className="flex items-center gap-1.5">
                 {item.status === 'RETURNED' ? (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-brand-blue bg-brand-blueLight border border-brand-blue/30">
                     <i className="bx bx-check-double text-base"></i>
                     {isLost ? 'Pertence Recuperado' : 'Pertence Devolvido'}
                   </span>

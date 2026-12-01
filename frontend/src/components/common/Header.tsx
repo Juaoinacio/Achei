@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, Avatar } from '../ui';
 import { getCurrentUser, logoutUser, getAuthToken } from '../../services/api';
+import { UserSummary } from '../../types';
 
 interface HeaderProps {
   searchTerm: string;
@@ -22,20 +23,36 @@ export const Header: React.FC<HeaderProps> = ({
   userAvatar: propUserAvatar,
 }) => {
   const router = useRouter();
-  const [user, setUser] = useState<any>(null);
-  const [isLogged, setIsLogged] = useState(false);
+  const [user, setUser] = useState<UserSummary | null>(() => {
+    if (typeof window !== 'undefined') {
+      const token = getAuthToken();
+      const currentUser = getCurrentUser();
+      if (token && currentUser) return currentUser;
+    }
+    return null;
+  });
+  const [isLogged, setIsLogged] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const token = getAuthToken();
+      const currentUser = getCurrentUser();
+      return !!(token && currentUser);
+    }
+    return false;
+  });
+  const [showNotifications, setShowNotifications] = useState(false);
+  const notifRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const token = getAuthToken();
-    const currentUser = getCurrentUser();
-    if (token && currentUser) {
-      setUser(currentUser);
-      setIsLogged(true);
-    } else {
-      setUser(null);
-      setIsLogged(false);
+    function handleClickOutside(event: MouseEvent) {
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setShowNotifications(false);
+      }
     }
-  }, []);
+    if (showNotifications) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showNotifications]);
 
   async function handleLogout() {
     await logoutUser();
@@ -90,13 +107,43 @@ export const Header: React.FC<HeaderProps> = ({
                 Publicar Item
               </Button>
 
-              <button className="relative w-9 h-9 rounded-lg hover:bg-brand-blueHover flex items-center justify-center text-white transition-colors cursor-pointer" title="Notificações e Alertas">
-                <i className="bx bx-bell text-xl"></i>
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-brand-yellow ring-2 ring-brand-blue"></span>
-              </button>
+              {/* Notificações com Popover Funcional Limpo */}
+              <div className="relative" ref={notifRef}>
+                <button
+                  onClick={() => setShowNotifications(!showNotifications)}
+                  className="relative w-9 h-9 rounded-lg hover:bg-brand-blueHover flex items-center justify-center text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-yellow"
+                  title="Notificações e Alertas"
+                  aria-label="Abrir notificações"
+                  aria-expanded={showNotifications}
+                >
+                  <i className="bx bx-bell text-xl"></i>
+                </button>
 
-              <Link href="/perfio" className="flex items-center gap-2 pl-2 border-l border-white/15 cursor-pointer hover:opacity-90 transition-opacity">
-                <Avatar src={displayAvatar} name={displayName || 'Estudante'} size="sm" />
+                {showNotifications && (
+                  <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-brand-gray overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 text-brand-dark">
+                    <div className="p-3.5 border-b border-brand-gray flex items-center justify-between bg-slate-50">
+                      <div className="flex items-center gap-2">
+                        <i className="bx bx-bell text-brand-blue text-base"></i>
+                        <span className="font-bold text-xs">Notificações</span>
+                      </div>
+                    </div>
+
+                    <div className="p-6 text-center space-y-2">
+                      <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-xl">
+                        <i className="bx bx-bell-off"></i>
+                      </div>
+                      <p className="font-bold text-xs text-brand-dark">Você está em dia!</p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed max-w-[220px] mx-auto">
+                        Novas notificações aparecerão aqui quando alguém comentar ou reivindicar um pertence seu.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Link de Perfil canônico (/perfil) */}
+              <Link href="/perfil" className="flex items-center gap-2 pl-2 border-l border-white/15 cursor-pointer hover:opacity-90 transition-opacity">
+                <Avatar src={displayAvatar || undefined} name={displayName || 'Estudante'} size="sm" />
                 <span className="hidden xl:inline text-xs font-semibold text-white">{displayName || 'Estudante'}</span>
               </Link>
 

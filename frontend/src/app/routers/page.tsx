@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { Card, Badge, Button, Input } from '../../components/ui';
-import { saveAuthSession, getCurrentUser, clearAuthSession, logoutUser } from '../../services/api';
+import { getCurrentUser, logoutUser } from '../../services/api';
+import { UserSummary } from '../../types';
 
 interface ApiRouteDef {
   id: string;
@@ -156,7 +158,7 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'campus-blocks',
     method: 'GET',
-    path: '/api/campus-blocks',
+    path: '/api/blocks',
     category: 'items',
     categoryLabel: 'Estrutura do Campus',
     title: 'Blocos Oficiais do Campus',
@@ -178,15 +180,14 @@ const API_ROUTES: ApiRouteDef[] = [
   {
     id: 'claims-create',
     method: 'POST',
-    path: '/api/claims',
+    path: '/api/items/:itemId/claims',
     category: 'claims',
     categoryLabel: 'Retirada & Segurança',
     title: 'Iniciar Reivindicação de Item',
     description: 'Solicita a posse de um item achado respondendo às perguntas de validação do dono.',
     requiresAuth: true,
     sampleBody: {
-      itemId: 'ID_DO_ITEM',
-      securityAnswers: 'A garrafa é preta com adesivo do mascote da Unochapecó na tampa.'
+      secretDetails: 'A garrafa é preta com adesivo do mascote da Unochapecó na tampa.'
     },
   },
   {
@@ -243,48 +244,53 @@ const API_ROUTES: ApiRouteDef[] = [
   },
 ];
 
+function getTimestampMs(): number {
+  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+    return performance.now();
+  }
+  return Date.now();
+}
+
 export default function RoutersPage() {
+  if (process.env.NODE_ENV === 'production') {
+    notFound();
+  }
+
   const [activeCategory, setActiveCategory] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [backendUrl, setBackendUrl] = useState('http://localhost:3333');
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [currentUser, setCurrentUser] = useState<UserSummary | null>(() => {
+    if (typeof window !== 'undefined') {
+      return getCurrentUser();
+    }
+    return null;
+  });
   const [testingId, setTestingId] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, { status: number; duration: number; data: any; error?: string }>>({});
+  const [testResults, setTestResults] = useState<Record<string, { status: number; duration: number; data: unknown; error?: string }>>({});
 
-  useEffect(() => {
-    setCurrentUser(getCurrentUser());
-    checkBackendHealth();
-  }, []);
-
-  async function checkBackendHealth() {
+  const checkBackendHealth = React.useCallback(async () => {
     try {
-      const res = await fetch(`${backendUrl}/api/campus-blocks`, { method: 'GET' });
+      const res = await fetch(`${backendUrl}/api/blocks`, { method: 'GET' });
       setBackendOnline(res.ok);
     } catch {
       setBackendOnline(false);
     }
-  }
+  }, [backendUrl]);
 
-  async function handleQuickLogin(email: string, name: string, course: string) {
-    try {
-      const res = await fetch(`${backendUrl}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password: '123456' }),
+  useEffect(() => {
+    let active = true;
+    fetch(`${backendUrl}/api/blocks`, { method: 'GET' })
+      .then((res) => {
+        if (active) setBackendOnline(res.ok);
+      })
+      .catch(() => {
+        if (active) setBackendOnline(false);
       });
-      if (res.ok) {
-        const data = await res.json();
-        saveAuthSession(data.token, data.user);
-        setCurrentUser(data.user);
-        alert(`Logado com sucesso como: ${name} (${course})`);
-      } else {
-        alert('Usuário não autenticado. Verifique se o banco de dados possui o seed executado.');
-      }
-    } catch (err: any) {
-      alert(`Falha na conexão: ${err.message}`);
-    }
-  }
+    return () => {
+      active = false;
+    };
+  }, [backendUrl]);
 
   async function handleLogout() {
     await logoutUser();
@@ -293,7 +299,7 @@ export default function RoutersPage() {
 
   async function handleTestRoute(route: ApiRouteDef) {
     setTestingId(route.id);
-    const startTime = performance.now();
+    const startTime = getTimestampMs();
     const token = typeof window !== 'undefined' ? localStorage.getItem('achei_token') : null;
 
     let targetPath = route.path;
@@ -321,10 +327,10 @@ export default function RoutersPage() {
       }
 
       const res = await fetch(`${backendUrl}${targetPath}`, options);
-      const endTime = performance.now();
+      const endTime = getTimestampMs();
       const duration = Math.round(endTime - startTime);
 
-      let data: any = null;
+      let data: unknown = null;
       try {
         data = await res.json();
       } catch {
@@ -339,15 +345,16 @@ export default function RoutersPage() {
           data,
         },
       }));
-    } catch (err: any) {
-      const endTime = performance.now();
+    } catch (err: unknown) {
+      const endTime = getTimestampMs();
+      const msg = err instanceof Error ? err.message : 'Erro de rede';
       setTestResults((prev) => ({
         ...prev,
         [route.id]: {
           status: 0,
           duration: Math.round(endTime - startTime),
           data: null,
-          error: err.message || 'Erro de rede',
+          error: msg,
         },
       }));
     } finally {
@@ -455,31 +462,6 @@ export default function RoutersPage() {
                   </Link>
                 </div>
               )}
-            </Card>
-
-            {/* Test Users Fast Switcher */}
-            <Card className="p-5 space-y-3 bg-white border border-brand-gray">
-              <h3 className="font-extrabold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1.5 border-b border-brand-gray pb-2">
-                <i className="bx bx-user-check text-brand-lilac text-base"></i>
-                Autenticação de Teste (1-Clique)
-              </h3>
-              <p className="text-xs text-slate-500">
-                Loga instantaneamente com usuários padrão criados pelo seed:
-              </p>
-
-              <div className="space-y-2">
-
-                <button
-                  onClick={() => handleQuickLogin('portaria.blocor@unochapeco.edu.br', 'Portaria Bloco R', 'Staff')}
-                  className="w-full text-left p-2.5 rounded-lg border border-brand-gray hover:border-brand-blue hover:bg-blue-50/50 transition-all flex items-center justify-between group cursor-pointer"
-                >
-                  <div>
-                    <p className="font-bold text-xs text-brand-dark group-hover:text-brand-blue">Portaria Bloco R</p>
-                    <p className="text-[10px] text-slate-500">Staff • Valida PIN presencial</p>
-                  </div>
-                  <Badge variant="yellow" className="text-[10px]">Logar</Badge>
-                </button>
-              </div>
             </Card>
           </aside>
 

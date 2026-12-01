@@ -27,7 +27,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!item) return;
+    if (!item || submitting) return;
     if (!secretDetails.trim()) {
       setErrorMsg('Descreva características exclusivas que comprovem sua propriedade.');
       return;
@@ -38,12 +38,14 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
 
     try {
       const fullDetails = `${secretDetails.trim()} [Ponto de Encontro Sugerido: ${meetingLocation}]`;
+      // Canonical route: POST /api/items/:itemId/claims
       await submitClaim(item.id, fullDetails);
       setSecretDetails('');
       onSuccess();
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao enviar reivindicação. Tente novamente.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar reivindicação. Tente novamente.';
+      setErrorMsg(msg);
     } finally {
       setSubmitting(false);
     }
@@ -67,6 +69,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
         leftIcon="bx-check-shield"
         onClick={handleSubmit}
         isLoading={submitting}
+        disabled={submitting || !secretDetails.trim()}
       >
         Enviar Comprovação de Posse
       </Button>
@@ -111,6 +114,7 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
           label="Detalhes Secretos / Características Únicas"
           rows={4}
           value={secretDetails}
+          disabled={submitting}
           onChange={(e) => setSecretDetails(e.target.value)}
           placeholder="Ex: O chaveiro tem uma fita azul presa e a chave do carro tem uma pequena ranhura perto do logo..."
           required
@@ -123,8 +127,9 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
           </label>
           <select
             value={meetingLocation}
+            disabled={submitting}
             onChange={(e) => setMeetingLocation(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-slate-50 border border-brand-gray rounded-xl text-xs text-brand-dark focus:bg-white focus:border-brand-blue outline-none transition-all"
+            className="w-full px-3.5 py-2.5 bg-slate-50 border border-brand-gray rounded-xl text-xs text-brand-dark focus:bg-white focus:border-brand-blue outline-none transition-all disabled:opacity-50 min-h-[44px]"
           >
             <option value="Portaria Central Bloco G (Intervalo Noturno - 20:30)">
               Portaria Central Bloco G (Intervalo Noturno - 20:30)
