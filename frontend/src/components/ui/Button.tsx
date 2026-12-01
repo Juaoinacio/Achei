@@ -25,12 +25,12 @@ export const Button: React.FC<ButtonProps> = ({
   ...props
 }) => {
   const baseClasses =
-    'inline-flex items-center justify-center gap-1.5 font-bold rounded-lg transition-all shadow-xs cursor-pointer select-none active:scale-95 disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100';
+    'inline-flex items-center justify-center gap-1.5 font-bold rounded-lg min-h-[44px] sm:min-h-0 transition-all duration-[90ms] shadow-xs cursor-pointer select-none active:translate-y-0.5 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100 disabled:active:translate-y-0';
 
   const sizeClasses: Record<ButtonSize, string> = {
-    sm: 'px-2.5 py-1.5 text-xs',
-    md: 'px-4 py-2.5 text-xs sm:text-sm',
-    lg: 'px-6 py-3 text-sm sm:text-base',
+    sm: 'px-2.5 py-1.5 text-xs min-h-[44px] sm:min-h-[32px]',
+    md: 'px-4 py-2.5 text-xs sm:text-sm min-h-[44px] sm:min-h-[40px]',
+    lg: 'px-6 py-3 text-sm sm:text-base min-h-[44px] sm:min-h-[48px]',
   };
 
   const variantClasses: Record<ButtonVariant, string> = {

@@ -97,6 +97,10 @@ export interface Item {
   category: Category;
   block: CampusBlock;
   author: UserSummary;
+  activeClaimId?: string | null;
+  activeClaimStatus?: 'PENDING' | 'APPROVED' | null;
+  thumbnailUrl?: string | null;
+  imageUrl?: string | null;
   hints?: Hint[];
   isLiked?: boolean;
   isSaved?: boolean;
@@ -114,5 +118,9 @@ export interface FeedResponse {
     page: number;
     limit: number;
     totalPages: number;
+    nextCursor?: string | null;
+    hasMore?: boolean;
   };
+  nextCursor?: string | null;
+  hasMore?: boolean;
 }

@@ -45,7 +45,7 @@ export const Toast: React.FC<ToastProps> = ({
         isError
           ? 'bg-gradient-to-r from-red-600 to-rose-600 text-white border-red-500/80 shadow-red-950/20'
           : isSuccess
-          ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-emerald-500/80 shadow-emerald-950/20'
+          ? 'bg-gradient-to-r from-brand-blue to-brand-blueHover text-white border-brand-blue/80 shadow-blue-950/20'
           : 'bg-gradient-to-r from-brand-blue to-blue-700 text-white border-blue-400/80 shadow-blue-950/20'
       }`}
     >
@@ -75,10 +75,10 @@ export const Toast: React.FC<ToastProps> = ({
         </button>
       </div>
 
-      {/* Barra de Progresso / Timer no fundo da mensagem */}
+      {/* Barra de Progresso / Timer no fundo da mensagem (GPU-only scaleX) */}
       <div className="w-full bg-black/20 h-1 overflow-hidden">
         <div
-          className="h-full bg-white/80 animate-toast-progress"
+          className="w-full h-full bg-white/80 origin-left transform-gpu animate-toast-progress"
           style={{ animationDuration: `${duration}ms` }}
         />
       </div>

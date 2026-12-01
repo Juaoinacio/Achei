@@ -5,8 +5,18 @@ import Link from 'next/link';
 import { Card, Avatar } from '../ui';
 import { getLeaderboard } from '../../services/api';
 
+interface GuardianUser {
+  id?: string;
+  name?: string;
+  academicCourse?: string | null;
+  avatarUrl?: string | null;
+  role?: string;
+  score?: number;
+  reputationScore?: number;
+}
+
 export const RightSidebar: React.FC = () => {
-  const [guardians, setGuardians] = useState<any[]>([]);
+  const [guardians, setGuardians] = useState<GuardianUser[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -15,13 +25,13 @@ export const RightSidebar: React.FC = () => {
       try {
         const res = await getLeaderboard().catch(() => null);
         const list = Array.isArray(res)
-          ? res
-          : Array.isArray(res?.data)
-          ? res.data
+          ? (res as GuardianUser[])
+          : Array.isArray((res as { data?: GuardianUser[] })?.data)
+          ? ((res as { data?: GuardianUser[] }).data || [])
           : [];
 
         const academicOnly = list.filter(
-          (u: any) => u.role !== 'ADMIN' && u.role !== 'STAFF_PORTARIA'
+          (u: GuardianUser) => u.role !== 'ADMIN' && u.role !== 'STAFF_PORTARIA'
         );
 
         if (isMounted) {
@@ -92,8 +102,8 @@ export const RightSidebar: React.FC = () => {
 
         {loading ? (
           <div className="py-3 space-y-2">
-            <div className="h-8 bg-slate-100 rounded-lg animate-pulse"></div>
-            <div className="h-8 bg-slate-100 rounded-lg animate-pulse"></div>
+            <div className="h-8 bg-slate-100 rounded-lg animate-shimmer"></div>
+            <div className="h-8 bg-slate-100 rounded-lg animate-shimmer"></div>
           </div>
         ) : guardians.length === 0 ? (
           <div className="py-6 px-3 text-center bg-slate-50/60 rounded-xl border border-dashed border-brand-gray space-y-1.5">

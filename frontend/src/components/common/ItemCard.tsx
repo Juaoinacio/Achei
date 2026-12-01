@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { Item } from '../../types';
 import { toggleItemLike, toggleItemSave, getCurrentUser } from '../../services/api';
 import { Button, Badge, Card, Avatar } from '../ui';
@@ -39,14 +40,17 @@ export const ItemCard: React.FC<ItemCardProps> = ({
       return;
     }
     setLoadingLike(true);
-    setLiked(!liked);
-    setLikeCount(liked ? likeCount - 1 : likeCount + 1);
+    const nextLiked = !liked;
+    const nextCount = nextLiked ? likeCount + 1 : Math.max(0, likeCount - 1);
+    setLiked(nextLiked);
+    setLikeCount(nextCount);
 
     try {
       const res = await toggleItemLike(item.id);
       setLiked(res.liked);
       setLikeCount(res.totalLikes);
     } catch {
+      // Revert on failure
       setLiked(liked);
       setLikeCount(likeCount);
     } finally {
@@ -63,12 +67,14 @@ export const ItemCard: React.FC<ItemCardProps> = ({
       return;
     }
     setLoadingSave(true);
-    setSaved(!saved);
+    const nextSaved = !saved;
+    setSaved(nextSaved);
 
     try {
       const res = await toggleItemSave(item.id);
       setSaved(res.saved);
     } catch {
+      // Revert on failure
       setSaved(saved);
     } finally {
       setLoadingSave(false);
@@ -76,19 +82,31 @@ export const ItemCard: React.FC<ItemCardProps> = ({
   }
 
   const isLost = item.type === 'LOST';
+  const photoSrc = item.thumbnailUrl || item.imageUrl || item.photoUrl;
+
+  const handleCardClick = () => {
+    if (onOpenDetailModal) {
+      onOpenDetailModal(item);
+    } else {
+      onOpenHintModal(item);
+    }
+  };
 
   return (
-    <Card hoverable className="space-y-3.5 transition-all hover:border-brand-blue/30">
-      {/* Bloco Completo do Pertence - Abre Modal de Detalhes */}
+    <Card hoverable className="space-y-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-brand-blue/30 focus-within:ring-2 focus-within:ring-brand-blue/30">
+      {/* Bloco Completo do Pertence - Abre Modal de Detalhes com Suporte a Teclado */}
       <div
-        onClick={() => {
-          if (onOpenDetailModal) {
-            onOpenDetailModal(item);
-          } else {
-            onOpenHintModal(item);
+        role="button"
+        tabIndex={0}
+        onClick={handleCardClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleCardClick();
           }
         }}
-        className="block space-y-3.5 group cursor-pointer"
+        className="block space-y-3.5 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue rounded-xl p-0.5"
+        aria-label={`Ver detalhes do pertence: ${item.title}`}
       >
         {/* Cabeçalho do Card: Autor e Badges */}
         <div className="flex items-start justify-between gap-3">
@@ -119,7 +137,14 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                   e.stopPropagation();
                   onOpenEditModal(item);
                 }}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold text-brand-blue hover:text-blue-800 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors cursor-pointer"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onOpenEditModal(item);
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold text-brand-blue hover:text-blue-800 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
                 title="Editar ou cancelar sua publicação"
               >
                 <i className="bx bx-edit text-sm"></i>
@@ -127,41 +152,42 @@ export const ItemCard: React.FC<ItemCardProps> = ({
               </span>
             )}
 
+            {/* Badges tipográficas puras em caixa alta, sem ícones internos */}
             {item.status === 'RETURNED' ? (
-              <Badge variant="returned" icon="bx-check-double">
+              <Badge variant="returned">
                 {isLost ? 'RECUPERADO' : 'DEVOLVIDO'}
               </Badge>
             ) : isLost ? (
-              <Badge variant="lost" icon="bx-help-circle">
+              <Badge variant="lost">
                 PERDIDO
               </Badge>
             ) : (
-              <Badge variant="found" icon="bx-check-circle">
+              <Badge variant="found">
                 ACHADO
               </Badge>
             )}
 
             {item.isUnderStaffCustody && (
-              <Badge variant="portaria" icon="bx-shield-quarter">
+              <Badge variant="portaria">
                 PORTARIA
               </Badge>
             )}
 
             {item.hasReward && (
-              <Badge variant="reward" icon="bx-gift">
+              <Badge variant="reward">
                 RECOMPENSA
               </Badge>
             )}
           </div>
         </div>
 
-        {/* Foto do Pertence (se houver) */}
-        {item.photoUrl && (
+        {/* Foto do Pertence (se houver) com Zoom 1.025x */}
+        {photoSrc && (
           <div className="rounded-xl overflow-hidden bg-slate-100 max-h-72 border border-brand-gray">
             <img
-              src={item.photoUrl}
+              src={photoSrc}
               alt={item.title}
-              className="w-full h-56 sm:h-64 object-cover group-hover:scale-101 transition-transform duration-200"
+              className="w-full h-56 sm:h-64 object-cover group-hover:scale-[1.025] transition-transform duration-200 transform-gpu"
             />
           </div>
         )}
@@ -178,14 +204,14 @@ export const ItemCard: React.FC<ItemCardProps> = ({
 
         {/* Localização & Categoria */}
         <div className="flex items-center gap-2 flex-wrap text-xs text-slate-500 pt-1">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 text-brand-dark font-medium border border-brand-gray group-hover:bg-slate-100 transition-colors">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 text-brand-dark font-medium border border-brand-gray group-hover:bg-slate-100 transition-colors min-h-[36px] sm:min-h-0">
             <i className="bx bx-buildings text-brand-blue"></i>
             <strong>{item.block?.name || 'Campus Chapecó'}</strong>
             {item.specificLocation && <span className="text-slate-400">• {item.specificLocation}</span>}
           </span>
 
           {item.category && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-brand-gray group-hover:bg-slate-100 transition-colors">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-brand-gray group-hover:bg-slate-100 transition-colors min-h-[36px] sm:min-h-0">
               <i className={`bx ${item.category.iconName || 'bx-tag'} text-brand-lilac`}></i>
               {item.category.name}
             </span>
@@ -200,7 +226,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
           {isAuthor ? (
             likeCount > 0 ? (
               <span
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 font-semibold"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 font-semibold min-h-[44px] sm:min-h-0"
                 title="Curtidas recebidas da comunidade"
               >
                 <i className="bx bxs-heart text-rose-500 text-sm"></i>
@@ -209,31 +235,39 @@ export const ItemCard: React.FC<ItemCardProps> = ({
             ) : null
           ) : (
             <>
-              {/* Botão Curtir */}
+              {/* Botão Curtir com Heart Pop Spring [1, 1.3, 0.95, 1] */}
               <button
                 onClick={handleToggleLike}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                disabled={loadingLike}
+                className={`flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border min-h-[44px] sm:min-h-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue disabled:opacity-50 ${
                   liked
                     ? 'bg-rose-50 border-rose-200 text-rose-600 font-bold'
                     : 'bg-slate-50 border-brand-gray text-slate-600 hover:bg-slate-100'
                 }`}
                 title={!currentUser ? 'Faça login para curtir' : 'Curtir publicação'}
+                aria-label={liked ? 'Descurtir publicação' : 'Curtir publicação'}
               >
-                <i className={`bx ${liked ? 'bxs-heart text-rose-500' : 'bx-heart'} text-base`}></i>
+                <motion.i
+                  animate={{ scale: liked ? [1, 1.3, 0.95, 1] : 1 }}
+                  transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
+                  className={`bx ${liked ? 'bxs-heart text-rose-500' : 'bx-heart'} text-base`}
+                />
                 <span>{likeCount}</span>
               </button>
 
-              {/* Botão Salvar */}
+              {/* Botão Salvar com preenchimento suave e atualização otimista */}
               <button
                 onClick={handleToggleSave}
-                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                disabled={loadingSave}
+                className={`flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-lg border min-h-[44px] sm:min-h-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue disabled:opacity-50 ${
                   saved
-                    ? 'bg-blue-50 border-blue-200 text-brand-blue font-bold'
+                    ? 'bg-blue-50 border-blue-200 text-brand-blue font-bold shadow-xs'
                     : 'bg-slate-50 border-brand-gray text-slate-600 hover:bg-slate-100'
                 }`}
                 title={!currentUser ? 'Faça login para salvar' : 'Salvar pertence'}
+                aria-label={saved ? 'Remover dos salvos' : 'Salvar pertence'}
               >
-                <i className={`bx ${saved ? 'bxs-bookmark text-brand-blue' : 'bx-bookmark'} text-base`}></i>
+                <i className={`bx ${saved ? 'bxs-bookmark text-brand-blue' : 'bx-bookmark'} text-base transition-transform duration-150`}></i>
               </button>
             </>
           )}
@@ -247,7 +281,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                 onOpenHintModal(item);
               }
             }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-brand-gray text-slate-600 font-medium transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-brand-gray text-slate-600 font-medium transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
             title="Ver item e comentários"
           >
             <i className="bx bx-message-rounded-dots text-brand-blue text-base"></i>
@@ -256,10 +290,10 @@ export const ItemCard: React.FC<ItemCardProps> = ({
           </button>
         </div>
 
-        {/* Ação Principal: Reivindicar ou Informar Avistamento */}
+        {/* Ação Principal: Reivindicar ou Informar Avistamento (Zero Verde) */}
         <div>
           {item.status === 'RETURNED' ? (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200">
+            <span className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-brand-blue bg-brand-blueLight border border-brand-blue/30 min-h-[44px] sm:min-h-0">
               <i className="bx bx-check-double text-base"></i>
               <span>{isLost ? 'Resolvido' : 'Devolvido'}</span>
             </span>
@@ -314,8 +348,9 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     }
                     onOpenPinModal(item);
                   }}
-                  className="px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-xs transition-colors cursor-pointer"
+                  className="px-3 py-2 sm:py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-xs transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue flex items-center justify-center"
                   title={!currentUser ? 'Faça login para validar PIN' : 'Validar PIN na Portaria'}
+                  aria-label="Validar PIN na Portaria"
                 >
                   <i className="bx bx-key text-sm"></i>
                 </button>

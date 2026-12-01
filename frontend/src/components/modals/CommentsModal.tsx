@@ -73,12 +73,10 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   // Carrega comentários ao abrir
   useEffect(() => {
     if (!isOpen || !item) {
-      setHints([]);
-      setNewComment('');
-      setErrorMsg('');
       return;
     }
 
+    let isMounted = true;
     async function loadHints() {
       setLoading(true);
       setErrorMsg('');
@@ -87,16 +85,25 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
         const sorted = [...data].sort(
           (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
         );
-        setHints(sorted);
-      } catch (err: any) {
+        if (isMounted) {
+          setHints(sorted);
+        }
+      } catch (err: unknown) {
         console.error('Erro ao carregar comentários:', err);
-        setErrorMsg('Não foi possível carregar os comentários.');
+        if (isMounted) {
+          setErrorMsg('Não foi possível carregar os comentários.');
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     }
 
     loadHints();
+    return () => {
+      isMounted = false;
+    };
   }, [isOpen, item]);
 
   if (!isOpen || !item) return null;
@@ -136,8 +143,9 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
       }
       setNewComment('');
       if (onItemUpdated) onItemUpdated();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao publicar comentário.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao publicar comentário.';
+      setErrorMsg(msg);
     } finally {
       setSubmitting(false);
     }
@@ -152,8 +160,9 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
         prev.map((h) => (h.id === hintId ? { ...h, isHelpful: true } : h))
       );
       if (onItemUpdated) onItemUpdated();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Não foi possível marcar comentário como útil.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Não foi possível marcar comentário como útil.';
+      setErrorMsg(msg);
     } finally {
       setMarkingHelpfulId(null);
     }
@@ -261,8 +270,6 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
             </div>
           ) : (
             hints.map((hint) => {
-              const isHintAuthor =
-                currentUser && hint.authorId === currentUser.id;
               return (
                 <div key={hint.id} className="flex items-start gap-3 group">
                   <Avatar

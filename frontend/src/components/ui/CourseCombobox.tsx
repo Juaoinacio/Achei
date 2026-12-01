@@ -68,11 +68,15 @@ export const CourseCombobox: React.FC<CourseComboboxProps> = ({
   // Foco no input de busca ao abrir o combobox
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         searchInputRef.current?.focus();
       }, 50);
+      return () => clearTimeout(timer);
     } else {
-      setSearchTerm('');
+      const timer = setTimeout(() => {
+        setSearchTerm('');
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
@@ -80,8 +84,6 @@ export const CourseCombobox: React.FC<CourseComboboxProps> = ({
     c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     (c.department && c.department.toLowerCase().includes(searchTerm.toLowerCase()))
   );
-
-  const selectedCourse = courses.find((c) => c.name === value);
 
   function handleSelect(courseName: string) {
     onChange(courseName);

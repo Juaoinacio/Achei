@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { CampusBlock, Category, Item, ItemType } from '../types';
+import { motion } from 'motion/react';
+import { CampusBlock, Category, Item, UserSummary } from '../types';
 import { getCampusBlocks, getCategories, getFeedItems, getAuthToken, getCurrentUser, clearAuthSession } from '../services/api';
 import { Header } from '../components/common/Header';
 import { Sidebar } from '../components/common/Sidebar';
@@ -19,21 +20,18 @@ import { ItemDetailModal } from '../components/modals/ItemDetailModal';
 
 export default function HomePage() {
   const router = useRouter();
-  const [currentUser, setCurrentUser] = useState<any>(null);
-
-  // Sincronização de Sessão (Permite que visitantes explorem a Home livremente)
-  useEffect(() => {
-    const token = getAuthToken();
-    const user = getCurrentUser();
-    if (token && user) {
-      setCurrentUser(user);
-    } else {
+  const [currentUser] = useState<UserSummary | null>(() => {
+    if (typeof window !== 'undefined') {
+      const token = getAuthToken();
+      const user = getCurrentUser();
       if (token && !user) {
         clearAuthSession();
+        return null;
       }
-      setCurrentUser(null);
+      return user;
     }
-  }, []);
+    return null;
+  });
 
   // Dados de Referência
   const [blocks, setBlocks] = useState<CampusBlock[]>([]);
@@ -114,7 +112,7 @@ export default function HomePage() {
       }
 
       setItems(feedData);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Erro ao buscar itens:', err);
       setError('Não foi possível conectar ao servidor da Unochapecó. Verifique se o backend está ativo.');
     } finally {
@@ -157,6 +155,12 @@ export default function HomePage() {
     setIsClaimModalOpen(true);
   };
 
+  const tabs = [
+    { key: 'ALL', label: `Todos (${totalCount})` },
+    { key: 'LOST', label: `Perdidos (${lostCount})` },
+    { key: 'FOUND', label: `Achados (${foundCount})` },
+  ] as const;
+
   return (
     <div className="bg-brand-bg text-brand-dark font-sans min-h-screen pb-20 lg:pb-12 selection:bg-brand-yellow selection:text-brand-dark">
       
@@ -166,28 +170,40 @@ export default function HomePage() {
         onSearchChange={setSearchTerm}
         onOpenPublishModal={handleOpenPublish}
         userName={currentUser?.name}
-        userAvatar={currentUser?.avatarUrl}
+        userAvatar={currentUser?.avatarUrl || undefined}
       />
 
-      {/* 2. Barra de Busca Mobile */}
-      <div className="md:hidden bg-white border-b border-brand-gray px-4 py-2.5 shadow-xs">
-        <div className="relative">
-          <i className="bx bx-search text-slate-400 text-lg absolute left-3 top-2.5"></i>
+      {/* 2. Busca Mobile Única (< 768px — sem duplicação no desktop) */}
+      <div className="md:hidden bg-white border-b border-brand-gray px-4 py-2.5">
+        <div className="relative w-full">
+          <i className="bx bx-search text-slate-400 text-lg absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input
-            type="text"
+            id="mobile-feed-search"
+            type="search"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar por pertence, bloco ou sala..."
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-brand-gray rounded-lg text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-blue focus:bg-white transition-all"
+            placeholder="Buscar pertence, bloco ou local..."
+            aria-label="Buscar pertences no feed"
+            className="w-full min-h-[44px] pl-10 pr-10 py-2 bg-slate-50 border border-brand-gray rounded-xl text-sm text-brand-dark placeholder:text-slate-400 focus:bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 focus:outline-none transition-all"
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              aria-label="Limpar busca"
+              className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-brand-dark cursor-pointer"
+            >
+              <i className="bx bx-x text-lg"></i>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* 3. Carrossel Horizontal de Blocos no Mobile */}
+      {/* 2b. Carrossel Horizontal de Blocos no Mobile */}
       <div className="lg:hidden bg-white border-b border-brand-gray px-4 py-2 overflow-x-auto no-scrollbar flex items-center gap-2 shadow-xs">
         <button
           onClick={() => setSelectedBlockId('all')}
-          className={`shrink-0 px-3 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+          className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer min-h-[44px] min-w-[44px] ${
             selectedBlockId === 'all'
               ? 'bg-brand-blue text-white shadow-xs'
               : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-brand-gray'
@@ -201,7 +217,7 @@ export default function HomePage() {
             <button
               key={block.id}
               onClick={() => setSelectedBlockId(block.id)}
-              className={`shrink-0 px-3 py-1 rounded-md text-xs font-semibold border transition-colors cursor-pointer ${
+              className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer min-h-[44px] min-w-[44px] ${
                 isSelected
                   ? 'bg-brand-blue text-white border-brand-blue font-bold shadow-xs'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-brand-gray'
@@ -213,7 +229,7 @@ export default function HomePage() {
         })}
       </div>
 
-      {/* 4. Container Principal com Grid de 3 Colunas */}
+      {/* 3. Container Principal com Grid de 3 Colunas */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           
@@ -229,39 +245,33 @@ export default function HomePage() {
           {/* Coluna Central: Feed Social de Pertences */}
           <section className="col-span-1 lg:col-span-6 space-y-4">
             
-            {/* Abas Segmentadas de Filtro (Todos / Perdidos / Achados) */}
+            {/* Abas Segmentadas de Filtro com Indicador Deslizante (layoutId="activeTabIndicator", 240ms) */}
             <div className="flex items-center justify-between bg-white border border-brand-gray rounded-custom p-1.5 shadow-xs">
-              <div className="flex items-center gap-1 w-full sm:w-auto">
-                <button
-                  onClick={() => setTypeFilter('ALL')}
-                  className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    typeFilter === 'ALL'
-                      ? 'bg-brand-blue text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  Todos ({totalCount})
-                </button>
-                <button
-                  onClick={() => setTypeFilter('LOST')}
-                  className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    typeFilter === 'LOST'
-                      ? 'bg-brand-blue text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  Perdidos ({lostCount})
-                </button>
-                <button
-                  onClick={() => setTypeFilter('FOUND')}
-                  className={`flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    typeFilter === 'FOUND'
-                      ? 'bg-brand-blue text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  Achados ({foundCount})
-                </button>
+              <div className="flex items-center gap-1 w-full sm:w-auto relative">
+                {tabs.map((tab) => {
+                  const isActive = typeFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      onClick={() => setTypeFilter(tab.key)}
+                      className={`relative flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer min-h-[44px] min-w-[44px] sm:min-h-[40px] z-10 ${
+                        isActive ? 'text-white' : 'text-slate-600 hover:text-brand-dark'
+                      }`}
+                    >
+                      {isActive && (
+                        <motion.div
+                          layoutId="activeTabIndicator"
+                          className="absolute inset-0 bg-brand-blue rounded-lg -z-10 shadow-xs"
+                          transition={{
+                            duration: 0.24,
+                            ease: [0.2, 0.8, 0.2, 1],
+                          }}
+                        />
+                      )}
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Botão de Atualizar / Recarregar */}
@@ -282,7 +292,7 @@ export default function HomePage() {
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
                 <button
                   onClick={() => setSelectedCategoryId('all')}
-                  className={`shrink-0 px-3 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer min-h-[44px] min-w-[44px] sm:min-h-[36px] ${
                     selectedCategoryId === 'all'
                       ? 'bg-brand-blue text-white border-brand-blue font-bold'
                       : 'bg-white text-slate-600 border-brand-gray hover:bg-slate-50'
@@ -296,7 +306,7 @@ export default function HomePage() {
                     <button
                       key={cat.id}
                       onClick={() => setSelectedCategoryId(cat.id)}
-                      className={`shrink-0 px-3 py-1 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer min-h-[44px] min-w-[44px] sm:min-h-[36px] ${
                         isSelected
                           ? 'bg-brand-blue text-white border-brand-blue font-bold'
                           : 'bg-white text-slate-600 border-brand-gray hover:bg-slate-50'
@@ -326,11 +336,14 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Loading Skeleton */}
+            {/* Wave Shimmer Loading Skeletons (Eliminando flicker e CLS) */}
             {loading && items.length === 0 && (
               <div className="space-y-4">
                 {[1, 2, 3].map((n) => (
-                  <div key={n} className="bg-white border border-brand-gray rounded-custom p-5 space-y-3 animate-pulse">
+                  <div
+                    key={n}
+                    className="bg-white border border-brand-gray rounded-custom p-5 space-y-3 animate-shimmer relative overflow-hidden"
+                  >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-full bg-slate-200"></div>
@@ -349,9 +362,9 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Estado Vazio */}
+            {/* Estado Vazio com Animação Bob Flutuante Suave */}
             {!loading && displayedItems.length === 0 && (
-              <Card className="text-center p-8 space-y-3">
+              <Card className="text-center p-8 space-y-3 animate-bob">
                 <div className="w-12 h-12 rounded-full bg-blue-50 text-brand-blue flex items-center justify-center text-2xl mx-auto">
                   <i className="bx bx-search-alt"></i>
                 </div>
@@ -383,39 +396,50 @@ export default function HomePage() {
               </Card>
             )}
 
-            {/* Lista dos Itens do Feed */}
-            {displayedItems.map((item) => (
-              <ItemCard
+            {/* Lista dos Itens do Feed com Entrada em Stagger Leve (0.04s) */}
+            {displayedItems.map((item, index) => (
+              <motion.div
                 key={item.id}
-                item={item}
-                onOpenDetailModal={(it, focus) => {
-                  setSelectedDetailItem(it);
-                  setAutoFocusComment(focus ?? false);
-                  setIsDetailModalOpen(true);
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: 0.22,
+                  delay: Math.min(index * 0.04, 0.4),
+                  ease: [0.2, 0.8, 0.2, 1],
                 }}
-                onOpenClaimModal={handleOpenClaim}
-                onOpenHintModal={(it) => {
-                  if (!currentUser) {
-                    router.push('/login?redirect=/');
-                    return;
-                  }
-                  setSelectedDetailItem(it);
-                  setAutoFocusComment(true);
-                  setIsDetailModalOpen(true);
-                }}
-                onOpenPinModal={(it) => {
-                  if (!currentUser) {
-                    router.push('/login?redirect=/');
-                    return;
-                  }
-                  setSelectedPinItem(it);
-                  setIsPinModalOpen(true);
-                }}
-                onOpenEditModal={(it) => {
-                  setSelectedEditItem(it);
-                  setIsEditModalOpen(true);
-                }}
-              />
+                className="transform-gpu"
+              >
+                <ItemCard
+                  item={item}
+                  onOpenDetailModal={(it, focus) => {
+                    setSelectedDetailItem(it);
+                    setAutoFocusComment(focus ?? false);
+                    setIsDetailModalOpen(true);
+                  }}
+                  onOpenClaimModal={handleOpenClaim}
+                  onOpenHintModal={(it) => {
+                    if (!currentUser) {
+                      router.push('/login?redirect=/');
+                      return;
+                    }
+                    setSelectedDetailItem(it);
+                    setAutoFocusComment(true);
+                    setIsDetailModalOpen(true);
+                  }}
+                  onOpenPinModal={(it) => {
+                    if (!currentUser) {
+                      router.push('/login?redirect=/');
+                      return;
+                    }
+                    setSelectedPinItem(it);
+                    setIsPinModalOpen(true);
+                  }}
+                  onOpenEditModal={(it) => {
+                    setSelectedEditItem(it);
+                    setIsEditModalOpen(true);
+                  }}
+                />
+              </motion.div>
             ))}
 
           </section>
@@ -426,13 +450,13 @@ export default function HomePage() {
         </div>
       </main>
 
-      {/* 5. Navegação Inferior Mobile */}
+      {/* 4. Navegação Inferior Mobile */}
       <MobileBottomNav
         onOpenPublishModal={handleOpenPublish}
         activeTab="feed"
       />
 
-      {/* 6. Modais do Sistema */}
+      {/* 5. Modais do Sistema */}
       <PublishModal
         isOpen={isPublishModalOpen}
         onClose={() => setIsPublishModalOpen(false)}

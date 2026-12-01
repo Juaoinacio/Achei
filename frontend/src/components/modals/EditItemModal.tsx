@@ -15,6 +15,9 @@ interface EditItemModalProps {
   categories: Category[];
 }
 
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+
 export const EditItemModal: React.FC<EditItemModalProps> = ({
   isOpen,
   onClose,
@@ -42,17 +45,20 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
 
   useEffect(() => {
     if (item && isOpen) {
-      setTitle(item.title || '');
-      setDescription(item.description || '');
-      setCategoryId(item.categoryId || (categories[0]?.id || ''));
-      setBlockId(item.blockId || (blocks[0]?.id || ''));
-      setSpecificLocation(item.specificLocation || '');
-      setPhotoUrl(item.photoUrl || '');
-      setHasReward(item.hasReward ?? false);
-      setIsUnderStaffCustody(item.isUnderStaffCustody ?? false);
-      setCustodyLocation(item.custodyLocation || 'Portaria Central');
-      setConfirmDelete(false);
-      setErrorMsg('');
+      const timer = setTimeout(() => {
+        setTitle(item.title || '');
+        setDescription(item.description || '');
+        setCategoryId(item.categoryId || (categories[0]?.id || ''));
+        setBlockId(item.blockId || (blocks[0]?.id || ''));
+        setSpecificLocation(item.specificLocation || '');
+        setPhotoUrl(item.photoUrl || '');
+        setHasReward(item.hasReward ?? false);
+        setIsUnderStaffCustody(item.isUnderStaffCustody ?? false);
+        setCustodyLocation(item.custodyLocation || 'Portaria Central');
+        setConfirmDelete(false);
+        setErrorMsg('');
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [item, isOpen, categories, blocks]);
 
@@ -64,13 +70,26 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setErrorMsg('Formato inválido. Envie apenas imagens JPEG, PNG ou WEBP (SVG não é permitido).');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setErrorMsg('A imagem excede o limite máximo permitido de 5MB.');
+      e.target.value = '';
+      return;
+    }
+
     setUploadingImage(true);
     setErrorMsg('');
     try {
       const res = await uploadImageToCloudinary(file, 'items');
       setPhotoUrl(res.url);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao enviar imagem.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao enviar imagem.';
+      setErrorMsg(msg);
     } finally {
       setUploadingImage(false);
     }
@@ -78,6 +97,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     if (!item) return;
 
     if (!title.trim() || !description.trim()) {
@@ -111,8 +131,9 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
 
       onSuccess(res.item);
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao atualizar publicação.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao atualizar publicação.';
+      setErrorMsg(msg);
     } finally {
       setSubmitting(false);
     }
@@ -126,8 +147,9 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
       const res = await markItemAsReturned(item.id);
       onSuccess(res.item);
       onClose();
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao marcar item como recuperado.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao marcar item como recuperado.';
+      setErrorMsg(msg);
     } finally {
       setReturning(false);
     }
@@ -144,8 +166,9 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
       } else {
         onClose();
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Erro ao cancelar publicação.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Erro ao cancelar publicação.';
+      setErrorMsg(msg);
     } finally {
       setDeleting(false);
     }
@@ -244,23 +267,23 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
           </div>
         )}
 
-        {/* Ação Rápida de Conclusão / Recuperação */}
+        {/* Ação Rápida de Conclusão / Recuperação (Zero Verde) */}
         {item.status !== 'RETURNED' && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
+          <div className="p-3 bg-brand-blueLight border border-brand-blue/20 rounded-xl flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <span className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center text-lg shrink-0">
+              <span className="w-8 h-8 rounded-lg bg-brand-blue text-white flex items-center justify-center text-lg shrink-0">
                 <i className="bx bx-check-double"></i>
               </span>
               <div>
-                <p className="text-xs font-bold text-emerald-950">Pertence já foi recuperado / devolvido?</p>
-                <p className="text-[11px] text-emerald-700">Encerre o ciclo marcando como resolvido.</p>
+                <p className="text-xs font-bold text-brand-dark">Pertence já foi recuperado / devolvido?</p>
+                <p className="text-[11px] text-slate-600">Encerre o ciclo marcando como resolvido.</p>
               </div>
             </div>
             <button
               type="button"
               disabled={returning}
               onClick={handleMarkReturned}
-              className="text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg transition-colors shrink-0 cursor-pointer shadow-xs"
+              className="text-xs font-bold bg-brand-blue hover:bg-brand-blueHover text-white px-3 py-1.5 rounded-lg transition-colors shrink-0 cursor-pointer shadow-xs"
             >
               {returning ? 'Salvando...' : 'Marcar como Resolvido'}
             </button>
@@ -348,7 +371,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
                 className="w-20 h-20 object-cover rounded-lg border border-brand-gray"
               />
               <div className="flex-1 space-y-1">
-                <p className="text-xs font-semibold text-emerald-800 flex items-center gap-1">
+                <p className="text-xs font-semibold text-brand-blue flex items-center gap-1">
                   <i className="bx bx-check-circle text-base"></i> Foto cadastrada
                 </p>
                 <button
@@ -365,7 +388,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
               <input
                 type="file"
                 id="edit-file-upload"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 onChange={handleFileChange}
                 disabled={uploadingImage}
                 className="hidden"
@@ -384,7 +407,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
                 <span className="text-xs font-bold text-brand-blue">
                   {uploadingImage ? 'Enviando imagem...' : 'Enviar nova foto'}
                 </span>
-                <span className="text-[10px] text-slate-400">PNG, JPG até 10MB</span>
+                <span className="text-[10px] text-slate-400">JPEG, PNG ou WEBP (máx. 5MB)</span>
               </label>
             </div>
           )}
