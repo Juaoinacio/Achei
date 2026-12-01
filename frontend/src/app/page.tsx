@@ -20,18 +20,18 @@ import { ItemDetailModal } from '../components/modals/ItemDetailModal';
 
 export default function HomePage() {
   const router = useRouter();
-  const [currentUser] = useState<UserSummary | null>(() => {
-    if (typeof window !== 'undefined') {
-      const token = getAuthToken();
-      const user = getCurrentUser();
-      if (token && !user) {
-        clearAuthSession();
-        return null;
-      }
-      return user;
+  const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
+
+  useEffect(() => {
+    const token = getAuthToken();
+    const user = getCurrentUser();
+    if (token && !user) {
+      clearAuthSession();
+      setCurrentUser(null);
+    } else {
+      setCurrentUser(user);
     }
-    return null;
-  });
+  }, []);
 
   // Dados de Referência
   const [blocks, setBlocks] = useState<CampusBlock[]>([]);

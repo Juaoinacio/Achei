@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Item } from '../../types';
+import { Item, UserSummary } from '../../types';
 import { toggleItemLike, toggleItemSave, getCurrentUser } from '../../services/api';
 import { Button, Badge, Card, Avatar } from '../ui';
 
@@ -23,7 +23,11 @@ export const ItemCard: React.FC<ItemCardProps> = ({
   onOpenEditModal,
   onOpenDetailModal,
 }) => {
-  const currentUser = getCurrentUser();
+  const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
+
+  useEffect(() => {
+    setCurrentUser(getCurrentUser());
+  }, []);
   const isAuthor = currentUser && item && currentUser.id === item.authorId;
   const [liked, setLiked] = useState(item.isLiked ?? false);
   const [likeCount, setLikeCount] = useState(item._count?.likes ?? 0);

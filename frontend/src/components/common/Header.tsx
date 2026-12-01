@@ -23,22 +23,17 @@ export const Header: React.FC<HeaderProps> = ({
   userAvatar: propUserAvatar,
 }) => {
   const router = useRouter();
-  const [user, setUser] = useState<UserSummary | null>(() => {
-    if (typeof window !== 'undefined') {
-      const token = getAuthToken();
-      const currentUser = getCurrentUser();
-      if (token && currentUser) return currentUser;
+  const [user, setUser] = useState<UserSummary | null>(null);
+  const [isLogged, setIsLogged] = useState(false);
+
+  useEffect(() => {
+    const token = getAuthToken();
+    const currentUser = getCurrentUser();
+    if (token && currentUser) {
+      setUser(currentUser);
+      setIsLogged(true);
     }
-    return null;
-  });
-  const [isLogged, setIsLogged] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const token = getAuthToken();
-      const currentUser = getCurrentUser();
-      return !!(token && currentUser);
-    }
-    return false;
-  });
+  }, []);
   const [showNotifications, setShowNotifications] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
 

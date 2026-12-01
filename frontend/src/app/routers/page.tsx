@@ -260,12 +260,11 @@ export default function RoutersPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [backendUrl, setBackendUrl] = useState('http://localhost:3333');
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
-  const [currentUser, setCurrentUser] = useState<UserSummary | null>(() => {
-    if (typeof window !== 'undefined') {
-      return getCurrentUser();
-    }
-    return null;
-  });
+  const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
+
+  useEffect(() => {
+    setCurrentUser(getCurrentUser());
+  }, []);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResults, setTestResults] = useState<Record<string, { status: number; duration: number; data: unknown; error?: string }>>({});
 
