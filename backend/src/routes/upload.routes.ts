@@ -1,13 +1,15 @@
 import { Router } from 'express';
 import { UploadController, uploadMiddleware } from '../controllers/upload.controller';
-import { optionalAuthMiddleware } from '../middlewares/auth.middleware';
+import { authMiddleware } from '../middlewares/auth.middleware';
+import { uploadRateLimiter } from '../middlewares/rateLimit.middleware';
 
 const uploadRoutes = Router();
 
-// Rota de upload: aceita campo "file" ou "image"
+// SEC-04: authMiddleware obrigatório para upload + rate limit SEC-05
 uploadRoutes.post(
   '/',
-  optionalAuthMiddleware,
+  authMiddleware,
+  uploadRateLimiter,
   (req, res, next) => {
     // Permite que o campo multipart se chame tanto 'file' quanto 'image'
     uploadMiddleware.fields([
@@ -15,7 +17,18 @@ uploadRoutes.post(
       { name: 'image', maxCount: 1 },
     ])(req, res, (err) => {
       if (err) {
-        return res.status(400).json({ message: err.message });
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          return res.status(400).json({
+            code: 'FILE_TOO_LARGE',
+            message: 'O arquivo enviado excede o limite máximo permitido de 5MB.',
+            error: 'O arquivo enviado excede o limite máximo permitido de 5MB.',
+          });
+        }
+        return res.status(err.statusCode || 400).json({
+          code: err.code || 'INVALID_FILE_TYPE',
+          message: err.message,
+          error: err.message,
+        });
       }
       // Normaliza req.file se veio em req.files
       const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;

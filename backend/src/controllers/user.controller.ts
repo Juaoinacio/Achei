@@ -204,7 +204,6 @@ export class UserController {
               select: {
                 id: true,
                 name: true,
-                email: true,
                 academicCourse: true,
                 academicPeriod: true,
                 avatarUrl: true,
