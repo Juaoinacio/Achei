@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Item, Hint, Claim } from '../../types';
 import {
   getItemHints,
@@ -598,8 +599,17 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   </div>
                 </button>
 
-                {claimsExpanded && (
-                  <div className="px-3 pb-3 pt-1 border-t border-slate-200/80 space-y-2.5">
+                <AnimatePresence initial={false}>
+                  {claimsExpanded && (
+                    <motion.div
+                      key="claims-accordion-content"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-3 pb-3 pt-1 border-t border-slate-200/80 space-y-2.5">
                 {claimFeedback && (
                   <div
                     className={`p-2 rounded-lg text-xs font-medium border ${
@@ -758,8 +768,10 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     )}
                   </div>
                 )}
-                  </div>
-                )}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
               );
             })()}

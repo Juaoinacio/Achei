@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
+import { motion, AnimatePresence } from 'motion/react';
 import { CampusBlock, Category } from '../../types';
 import { Card } from '../ui';
 
@@ -183,8 +184,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ></i>
             </button>
 
-            {openDropdown === 'blocks' && (
-              <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-brand-gray rounded-xl shadow-2xl z-50 p-2 space-y-1.5 animate-in fade-in zoom-in-95 duration-100">
+            <AnimatePresence>
+              {openDropdown === 'blocks' && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                  transition={{ duration: 0.15, ease: [0.2, 0.8, 0.2, 1] }}
+                  className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-brand-gray rounded-xl shadow-2xl z-50 p-2 space-y-1.5 origin-top"
+                >
                 <div className="relative">
                   <i className="bx bx-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                   <input
@@ -248,24 +256,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <p className="text-center py-3 text-slate-400 text-xs">Nenhum bloco encontrado.</p>
                   )}
                 </div>
-              </div>
-            )}
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Chips dos blocos selecionados */}
             {selectedBlocks.length > 0 && (
               <div className="flex flex-wrap gap-1 pt-0.5">
-                {selectedBlocks.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => onToggleBlock(b.id)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-blueLight text-brand-blue border border-brand-blue/20 text-[11px] font-semibold hover:bg-blue-100 transition-colors cursor-pointer"
-                    title={`Remover filtro ${b.name}`}
-                  >
-                    <span className="truncate max-w-[140px]">{b.name}</span>
-                    <i className="bx bx-x text-xs"></i>
-                  </button>
-                ))}
+                <AnimatePresence initial={false}>
+                  {selectedBlocks.map((b) => (
+                    <motion.button
+                      key={b.id}
+                      layout
+                      initial={{ opacity: 0, scale: 0.85 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.85 }}
+                      transition={{ duration: 0.15 }}
+                      type="button"
+                      onClick={() => onToggleBlock(b.id)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-blueLight text-brand-blue border border-brand-blue/20 text-[11px] font-semibold hover:bg-blue-100 transition-colors cursor-pointer"
+                      title={`Remover filtro ${b.name}`}
+                    >
+                      <span className="truncate max-w-[140px]">{b.name}</span>
+                      <i className="bx bx-x text-xs"></i>
+                    </motion.button>
+                  ))}
+                </AnimatePresence>
               </div>
             )}
           </div>
@@ -294,8 +310,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ></i>
               </button>
 
-              {openDropdown === 'categories' && (
-                <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-brand-gray rounded-xl shadow-2xl z-50 p-2 space-y-1.5 animate-in fade-in zoom-in-95 duration-100">
+              <AnimatePresence>
+                {openDropdown === 'categories' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: 0.15, ease: [0.2, 0.8, 0.2, 1] }}
+                    className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-brand-gray rounded-xl shadow-2xl z-50 p-2 space-y-1.5 origin-top"
+                  >
                   <div className="relative">
                     <i className="bx bx-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                     <input
@@ -360,24 +383,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <p className="text-center py-3 text-slate-400 text-xs">Nenhuma categoria encontrada.</p>
                     )}
                   </div>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               {/* Chips das categorias selecionadas */}
               {selectedCategories.length > 0 && (
                 <div className="flex flex-wrap gap-1 pt-0.5">
-                  {selectedCategories.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => onToggleCategory(c.id)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-blueLight text-brand-blue border border-brand-blue/20 text-[11px] font-semibold hover:bg-blue-100 transition-colors cursor-pointer"
-                      title={`Remover filtro ${c.name}`}
-                    >
-                      <span className="truncate max-w-[140px]">{c.name}</span>
-                      <i className="bx bx-x text-xs"></i>
-                    </button>
-                  ))}
+                  <AnimatePresence initial={false}>
+                    {selectedCategories.map((c) => (
+                      <motion.button
+                        key={c.id}
+                        layout
+                        initial={{ opacity: 0, scale: 0.85 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.85 }}
+                        transition={{ duration: 0.15 }}
+                        type="button"
+                        onClick={() => onToggleCategory(c.id)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-brand-blueLight text-brand-blue border border-brand-blue/20 text-[11px] font-semibold hover:bg-blue-100 transition-colors cursor-pointer"
+                        title={`Remover filtro ${c.name}`}
+                      >
+                        <span className="truncate max-w-[140px]">{c.name}</span>
+                        <i className="bx bx-x text-xs"></i>
+                      </motion.button>
+                    ))}
+                  </AnimatePresence>
                 </div>
               )}
             </div>

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { motion, AnimatePresence } from 'motion/react';
 import { Button, Avatar } from '../ui';
 import {
   getCurrentUser,
@@ -180,15 +181,31 @@ export const Header: React.FC<HeaderProps> = ({
                   aria-expanded={showNotifications}
                 >
                   <i className="bx bx-bell text-xl"></i>
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-yellow text-brand-dark text-[10px] font-black flex items-center justify-center shadow-xs">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  )}
+                  <AnimatePresence>
+                    {unreadCount > 0 && (
+                      <motion.span
+                        key={unreadCount}
+                        initial={{ scale: 0.6, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        exit={{ scale: 0.6, opacity: 0 }}
+                        transition={{ type: 'spring', stiffness: 500, damping: 25 }}
+                        className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-yellow text-brand-dark text-[10px] font-black flex items-center justify-center shadow-xs"
+                      >
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </button>
 
-                {showNotifications && (
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-brand-gray overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 text-brand-dark">
+                <AnimatePresence>
+                  {showNotifications && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                      transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
+                      className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-brand-gray overflow-hidden z-50 text-brand-dark origin-top-right"
+                    >
                     <div className="p-3.5 border-b border-brand-gray flex items-center justify-between bg-slate-50">
                       <div className="flex items-center gap-2">
                         <i className="bx bx-bell text-brand-blue text-base"></i>
@@ -269,8 +286,9 @@ export const Header: React.FC<HeaderProps> = ({
                         ))}
                       </div>
                     )}
-                  </div>
-                )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Link de Perfil canônico (/perfil) */}
