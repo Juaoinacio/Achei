@@ -23,6 +23,7 @@ import { Card, Badge, Button, Avatar, Dialog, Input, CourseCombobox } from '../.
 import { EditItemModal } from '../../components/modals/EditItemModal';
 import { ItemDetailModal } from '../../components/modals/ItemDetailModal';
 import { HandoffPinModal } from '../../components/modals/HandoffPinModal';
+import { CommentsModal } from '../../components/modals/CommentsModal';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -46,6 +47,8 @@ export default function ProfilePage() {
   const [isEditItemModalOpen, setIsEditItemModalOpen] = useState(false);
   const [selectedPinItem, setSelectedPinItem] = useState<Item | null>(null);
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
+  const [selectedHintItem, setSelectedHintItem] = useState<Item | null>(null);
+  const [isHintModalOpen, setIsHintModalOpen] = useState(false);
   const [autoFocusComment, setAutoFocusComment] = useState(false);
 
   // Notificação toast para ações diretas
@@ -872,9 +875,8 @@ export default function ProfilePage() {
                 }}
                 onOpenClaimModal={() => {}}
                 onOpenHintModal={(it) => {
-                  setSelectedDetailItem(it);
-                  setAutoFocusComment(true);
-                  setIsDetailModalOpen(true);
+                  setSelectedHintItem(it);
+                  setIsHintModalOpen(true);
                 }}
                 onOpenPinModal={(it) => {
                   setSelectedPinItem(it);
@@ -1196,6 +1198,16 @@ export default function ProfilePage() {
           }
         }}
         item={selectedPinItem}
+      />
+
+      <CommentsModal
+        isOpen={isHintModalOpen}
+        onClose={() => {
+          setIsHintModalOpen(false);
+          setSelectedHintItem(null);
+        }}
+        onItemUpdated={() => reloadItems()}
+        item={selectedHintItem}
       />
 
       <EditItemModal

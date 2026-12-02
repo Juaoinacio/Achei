@@ -150,17 +150,22 @@ export const ItemCard: React.FC<ItemCardProps> = ({
   const isLost = item.type === 'LOST';
   const photoSrc = item.thumbnailUrl || item.imageUrl || item.photoUrl;
 
+  const isMobileViewport = () =>
+    typeof window !== 'undefined' && window.innerWidth < 1024;
+
   const handleCardClick = () => {
+    // No celular (< 1024px), não abre o modal completo de detalhes ao tocar no card
+    if (isMobileViewport()) return;
     if (onOpenDetailModal) {
       onOpenDetailModal(getSyncedItem());
     } else {
-      onOpenHintModal(item);
+      onOpenHintModal(getSyncedItem());
     }
   };
 
   return (
     <Card hoverable className="space-y-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-brand-blue/30 focus-within:ring-2 focus-within:ring-brand-blue/30">
-      {/* Bloco Completo do Pertence - Abre Modal de Detalhes com Suporte a Teclado */}
+      {/* Bloco Completo do Pertence - Abre Modal de Detalhes no Desktop */}
       <div
         role="button"
         tabIndex={0}
@@ -171,7 +176,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
             handleCardClick();
           }
         }}
-        className="block space-y-3.5 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue rounded-xl p-0.5"
+        className="block space-y-3.5 group lg:cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue rounded-xl p-0.5"
         aria-label={`Ver detalhes do pertence: ${item.title}`}
       >
         {/* Cabeçalho do Card: Autor e Badges */}
@@ -210,11 +215,11 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     onOpenEditModal(item);
                   }
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold text-brand-blue hover:text-blue-800 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
+                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-bold text-brand-blue hover:text-blue-800 bg-blue-50 hover:bg-blue-100/80 border border-blue-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
                 title="Editar ou cancelar sua publicação"
               >
                 <i className="bx bx-edit text-sm"></i>
-                <span>Editar</span>
+                <span className="hidden sm:inline">Editar</span>
               </span>
             )}
 
@@ -286,16 +291,16 @@ export const ItemCard: React.FC<ItemCardProps> = ({
       </div>
 
       {/* Ações de Rodapé: Curtir, Salvar, Pista e Reivindicação */}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-brand-gray text-xs">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {/* Se for o autor, exibe apenas contador informativo das curtidas da comunidade */}
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-brand-gray text-xs flex-wrap">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Se for o autor ou admin/portaria, exibe apenas contador informativo das curtidas */}
           {isAuthor || isStaffOrAdmin ? (
             <span
-              className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-slate-50 border border-brand-gray text-slate-600 min-h-[44px] sm:min-h-0"
+              className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-50 border border-brand-gray text-slate-600"
               title="Curtidas recebidas da comunidade"
             >
-              <i className={`bx ${likeCount > 0 ? 'bxs-heart text-rose-500' : 'bx-heart text-slate-400'} text-lg`}></i>
-              <span className="text-sm font-bold">{likeCount}</span>
+              <i className={`bx ${likeCount > 0 ? 'bxs-heart text-rose-500' : 'bx-heart text-slate-400'} text-base sm:text-lg`}></i>
+              <span className="text-xs sm:text-sm font-bold">{likeCount}</span>
             </span>
           ) : (
             <>
@@ -303,7 +308,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
               <button
                 onClick={handleToggleLike}
                 disabled={loadingLike}
-                className={`flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border min-h-[44px] sm:min-h-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue disabled:opacity-50 ${
+                className={`flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue disabled:opacity-50 ${
                   liked
                     ? 'bg-rose-50 border-rose-200 text-rose-600 font-bold'
                     : 'bg-slate-50 border-brand-gray text-slate-600 hover:bg-slate-100'
@@ -314,16 +319,16 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                 <motion.i
                   animate={{ scale: liked ? [1, 1.3, 0.95, 1] : 1 }}
                   transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
-                  className={`bx ${liked ? 'bxs-heart text-rose-500' : 'bx-heart'} text-lg`}
+                  className={`bx ${liked ? 'bxs-heart text-rose-500' : 'bx-heart'} text-base sm:text-lg`}
                 />
-                <span className="text-sm font-bold">{likeCount}</span>
+                <span className="text-xs sm:text-sm font-bold">{likeCount}</span>
               </button>
 
               {/* Botão Salvar com preenchimento suave e atualização otimista */}
               <button
                 onClick={handleToggleSave}
                 disabled={loadingSave}
-                className={`flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 rounded-lg border min-h-[44px] sm:min-h-0 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue disabled:opacity-50 ${
+                className={`flex items-center justify-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue disabled:opacity-50 ${
                   saved
                     ? 'bg-blue-50 border-blue-200 text-brand-blue font-bold shadow-xs'
                     : 'bg-slate-50 border-brand-gray text-slate-600 hover:bg-slate-100'
@@ -331,26 +336,26 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                 title={!currentUser ? 'Faça login para salvar' : 'Salvar pertence'}
                 aria-label={saved ? 'Remover dos salvos' : 'Salvar pertence'}
               >
-                <i className={`bx ${saved ? 'bxs-bookmark text-brand-blue' : 'bx-bookmark'} text-lg transition-transform duration-150`}></i>
+                <i className={`bx ${saved ? 'bxs-bookmark text-brand-blue' : 'bx-bookmark'} text-base sm:text-lg transition-transform duration-150`}></i>
               </button>
             </>
           )}
 
-          {/* Botão Comentários (abre modal para visualização) */}
+          {/* Botão Comentários (abre modal só de comentários no celular e modal completo no desktop) */}
           <button
             onClick={() => {
-              if (onOpenDetailModal) {
-                onOpenDetailModal(getSyncedItem(), false);
+              if (isMobileViewport() || !onOpenDetailModal) {
+                onOpenHintModal(getSyncedItem());
               } else {
-                onOpenHintModal(item);
+                onOpenDetailModal(getSyncedItem(), false);
               }
             }}
-            className="flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-brand-gray text-slate-600 font-medium transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
+            className="flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-brand-gray text-slate-600 font-medium transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
             title="Ver item e comentários"
             aria-label={`Comentários (${item._count?.hints ?? 0})`}
           >
-            <i className="bx bx-message-rounded-dots text-brand-blue text-lg"></i>
-            <span className="text-sm font-bold">{item._count?.hints ?? 0}</span>
+            <i className="bx bx-message-rounded-dots text-brand-blue text-base sm:text-lg"></i>
+            <span className="text-xs sm:text-sm font-bold">{item._count?.hints ?? 0}</span>
           </button>
         </div>
 
@@ -374,10 +379,10 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     }
                     return;
                   }
-                  if (onOpenDetailModal) {
-                    onOpenDetailModal(getSyncedItem(), true);
+                  if (isMobileViewport() || !onOpenDetailModal) {
+                    onOpenHintModal(getSyncedItem());
                   } else {
-                    onOpenHintModal(item);
+                    onOpenDetailModal(getSyncedItem(), true);
                   }
                 }}
               >
@@ -440,19 +445,19 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                 item.activeClaimStatus === 'APPROVED' || item.hasApprovedClaim ? (
                   <button
                     onClick={() => onOpenDetailModal(getSyncedItem(), false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-brand-blueLight hover:bg-blue-100 text-brand-blue border border-brand-blue/30 font-bold text-xs transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
+                    className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg bg-brand-blueLight hover:bg-blue-100 text-brand-blue border border-brand-blue/30 font-bold text-[11px] sm:text-xs whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
                     title="Reivindicação aprovada — clique para ver detalhes e prazo de retirada"
                   >
-                    <i className="bx bx-check-circle text-sm"></i>
+                    <i className="bx bx-check-circle text-sm shrink-0"></i>
                     <span>Aguardando retirada</span>
                   </button>
                 ) : (
                   <button
                     onClick={() => onOpenDetailModal(getSyncedItem(), false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-brand-blueLight hover:bg-blue-100 text-brand-blue border border-brand-blue/30 font-bold text-xs transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
+                    className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg bg-brand-blueLight hover:bg-blue-100 text-brand-blue border border-brand-blue/30 font-bold text-[11px] sm:text-xs whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
                     title="Ver reivindicações recebidas"
                   >
-                    <i className="bx bx-user-check text-sm"></i>
+                    <i className="bx bx-user-check text-sm shrink-0"></i>
                     <span>Reivindicações</span>
                     <span className="px-1.5 py-0.5 rounded-full bg-brand-blue text-white text-[10px] leading-none font-bold">
                       {claimsCount}
@@ -472,7 +477,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     }
                     onOpenPinModal(item);
                   }}
-                  className="px-3 py-2 sm:py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-xs transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue flex items-center justify-center"
+                  className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-xs transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue flex items-center justify-center shrink-0"
                   title="Validar PIN de entrega"
                   aria-label="Validar PIN de entrega"
                 >

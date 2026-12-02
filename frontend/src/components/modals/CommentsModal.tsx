@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Item, Hint } from '../../types';
 import {
   getItemHints,
@@ -106,13 +107,11 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
     };
   }, [isOpen, item]);
 
-  if (!isOpen || !item) return null;
-
-  const isLost = item.type === 'LOST';
+  const isLost = item?.type === 'LOST';
 
   async function handleAddComment(e: React.FormEvent) {
     e.preventDefault();
-    if (!newComment.trim() || submitting) return;
+    if (!item || !newComment.trim() || submitting) return;
     if (!currentUser) {
       if (typeof window !== 'undefined') {
         window.location.href = '/login?redirect=/';
@@ -169,25 +168,55 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-brand-dark/70 backdrop-blur-xs animate-in fade-in duration-150"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="fixed inset-0" onClick={onClose}></div>
+    <AnimatePresence>
+      {isOpen && item && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          {/* Backdrop escuro com fade suave */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 bg-brand-dark/70 backdrop-blur-xs"
+            onClick={onClose}
+          />
 
-      {/* Toast Flutuante com Timer e Animação Suave */}
-      {errorMsg && (
-        <Toast
-          message={errorMsg}
-          type="error"
-          onClose={() => setErrorMsg('')}
-        />
-      )}
+          {/* Toast Flutuante com Timer e Animação Suave */}
+          {errorMsg && (
+            <Toast
+              message={errorMsg}
+              type="error"
+              onClose={() => setErrorMsg('')}
+            />
+          )}
 
-      <div className="relative bg-white border border-brand-gray rounded-2xl w-full max-w-lg md:max-w-xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-150">
-        {/* Cabeçalho inspirado no Instagram */}
-        <div className="p-4 sm:p-5 border-b border-brand-gray bg-slate-50/80 flex items-center justify-between shrink-0">
+          {/* Bottom Sheet estilo Instagram (sobe de baixo para cima + arrastar para baixo para fechar) */}
+          <motion.div
+            initial={{ y: '100%', opacity: 0.9 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: '100%', opacity: 0.9 }}
+            transition={{ type: 'spring', damping: 32, stiffness: 340 }}
+            drag="y"
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.4 }}
+            onDragEnd={(_e, info) => {
+              if (info.offset.y > 100 || info.velocity.y > 500) {
+                onClose();
+              }
+            }}
+            className="relative bg-white border-t sm:border border-brand-gray rounded-t-3xl sm:rounded-2xl w-full sm:max-w-lg md:max-w-xl shadow-2xl overflow-hidden z-10 flex flex-col h-[82dvh] sm:h-auto sm:max-h-[85vh]"
+          >
+            {/* Alça superior estilo Instagram (arrastável no celular) */}
+            <div className="sm:hidden pt-2.5 pb-1 flex justify-center bg-slate-50/80 shrink-0 cursor-grab active:cursor-grabbing">
+              <div className="w-10 h-1.5 rounded-full bg-slate-300" />
+            </div>
+
+            {/* Cabeçalho inspirado no Instagram */}
+            <div className="px-4 py-3 sm:p-5 border-b border-brand-gray bg-slate-50/80 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0 pr-2">
             <Avatar
               src={item.author?.avatarUrl}
@@ -383,7 +412,9 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
             </a>
           </div>
         )}
-      </div>
-    </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 };
