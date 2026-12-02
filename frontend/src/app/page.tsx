@@ -42,12 +42,24 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filtros Ativos
+  // Filtros Ativos (suporte a múltiplos blocos e múltiplas categorias)
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedBlockId, setSelectedBlockId] = useState('all');
-  const [selectedCategoryId, setSelectedCategoryId] = useState('all');
+  const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'LOST' | 'FOUND'>('ALL');
   const [activeNavTab, setActiveNavTab] = useState('feed');
+
+  const handleToggleBlock = useCallback((blockId: string) => {
+    setSelectedBlockIds((prev) =>
+      prev.includes(blockId) ? prev.filter((id) => id !== blockId) : [...prev, blockId]
+    );
+  }, []);
+
+  const handleToggleCategory = useCallback((categoryId: string) => {
+    setSelectedCategoryIds((prev) =>
+      prev.includes(categoryId) ? prev.filter((id) => id !== categoryId) : [...prev, categoryId]
+    );
+  }, []);
 
   // Modais
   const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
@@ -94,14 +106,21 @@ export default function HomePage() {
           : undefined;
 
       const res = await getFeedItems({
-        blockId: selectedBlockId !== 'all' ? selectedBlockId : undefined,
-        categoryId: selectedCategoryId !== 'all' ? selectedCategoryId : undefined,
+        blockId: selectedBlockIds.length === 1 ? selectedBlockIds[0] : undefined,
+        categoryId: selectedCategoryIds.length === 1 ? selectedCategoryIds[0] : undefined,
         q: searchTerm.trim() ? searchTerm.trim() : undefined,
         status: statusParam,
         limit: 50,
       });
 
       let feedData = res.data;
+
+      if (selectedBlockIds.length > 1) {
+        feedData = feedData.filter((i) => selectedBlockIds.includes(i.blockId));
+      }
+      if (selectedCategoryIds.length > 1) {
+        feedData = feedData.filter((i) => selectedCategoryIds.includes(i.categoryId));
+      }
 
       // Filtro local adicional caso a aba lateral seja "saved", "returned" ou "my-items"
       if (activeNavTab === 'saved') {
@@ -119,7 +138,7 @@ export default function HomePage() {
     } finally {
       setLoading(false);
     }
-  }, [selectedBlockId, selectedCategoryId, searchTerm, activeNavTab, currentUser]);
+  }, [selectedBlockIds, selectedCategoryIds, searchTerm, activeNavTab, currentUser]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -229,9 +248,9 @@ export default function HomePage() {
       {/* 2b. Carrossel Horizontal de Blocos no Mobile */}
       <div className="lg:hidden bg-white border-b border-brand-gray px-4 py-2 overflow-x-auto no-scrollbar flex items-center gap-2 shadow-xs">
         <button
-          onClick={() => setSelectedBlockId('all')}
+          onClick={() => setSelectedBlockIds([])}
           className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer min-h-[44px] min-w-[44px] ${
-            selectedBlockId === 'all'
+            selectedBlockIds.length === 0
               ? 'bg-brand-blue text-white shadow-xs'
               : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-brand-gray'
           }`}
@@ -239,11 +258,11 @@ export default function HomePage() {
           Todos os Blocos
         </button>
         {blocks.map((block) => {
-          const isSelected = selectedBlockId === block.id;
+          const isSelected = selectedBlockIds.includes(block.id);
           return (
             <button
               key={block.id}
-              onClick={() => setSelectedBlockId(block.id)}
+              onClick={() => handleToggleBlock(block.id)}
               className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer min-h-[44px] min-w-[44px] ${
                 isSelected
                   ? 'bg-brand-blue text-white border-brand-blue font-bold shadow-xs'
@@ -260,11 +279,20 @@ export default function HomePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           
-          {/* Coluna Esquerda: Navegação e Combobox de Blocos */}
+          {/* Coluna Esquerda: Navegação e Filtros (Blocos + Categorias) */}
           <Sidebar
             blocks={blocks}
-            selectedBlockId={selectedBlockId}
-            onSelectBlock={(bId) => setSelectedBlockId(bId)}
+            categories={categories}
+            selectedBlockIds={selectedBlockIds}
+            selectedCategoryIds={selectedCategoryIds}
+            onToggleBlock={handleToggleBlock}
+            onToggleCategory={handleToggleCategory}
+            onClearBlocks={() => setSelectedBlockIds([])}
+            onClearCategories={() => setSelectedCategoryIds([])}
+            onClearAllFilters={() => {
+              setSelectedBlockIds([]);
+              setSelectedCategoryIds([]);
+            }}
             activeNavTab={activeNavTab}
             onSelectNavTab={(tab) => setActiveNavTab(tab)}
           />
@@ -313,39 +341,6 @@ export default function HomePage() {
                 </button>
               </div>
             </div>
-
-            {/* Filtro Rápido por Categorias */}
-            {categories.length > 0 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
-                <button
-                  onClick={() => setSelectedCategoryId('all')}
-                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer min-h-[44px] min-w-[44px] sm:min-h-[36px] ${
-                    selectedCategoryId === 'all'
-                      ? 'bg-brand-blue text-white border-brand-blue font-bold'
-                      : 'bg-white text-slate-600 border-brand-gray hover:bg-slate-50'
-                  }`}
-                >
-                  Todas Categorias
-                </button>
-                {categories.map((cat) => {
-                  const isSelected = selectedCategoryId === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      onClick={() => setSelectedCategoryId(cat.id)}
-                      className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer min-h-[44px] min-w-[44px] sm:min-h-[36px] ${
-                        isSelected
-                          ? 'bg-brand-blue text-white border-brand-blue font-bold'
-                          : 'bg-white text-slate-600 border-brand-gray hover:bg-slate-50'
-                      }`}
-                    >
-                      <i className={`bx ${cat.iconName || 'bx-tag'} text-xs`}></i>
-                      <span>{cat.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
 
             {/* Mensagem de Erro */}
             {error && (
@@ -405,15 +400,15 @@ export default function HomePage() {
                     ? `Nenhum resultado corresponde à busca "${searchTerm}". Tente outros termos ou limpe o filtro.`
                     : 'Não há publicações cadastradas com os filtros selecionados no momento.'}
                 </p>
-                {(searchTerm || selectedBlockId !== 'all' || selectedCategoryId !== 'all' || typeFilter !== 'ALL') && (
+                {(searchTerm || selectedBlockIds.length > 0 || selectedCategoryIds.length > 0 || typeFilter !== 'ALL') && (
                   <Button
                     variant="primary"
                     size="sm"
                     leftIcon="bx-filter-alt"
                     onClick={() => {
                       setSearchTerm('');
-                      setSelectedBlockId('all');
-                      setSelectedCategoryId('all');
+                      setSelectedBlockIds([]);
+                      setSelectedCategoryIds([]);
                       setTypeFilter('ALL');
                     }}
                   >
