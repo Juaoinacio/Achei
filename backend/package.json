@@ -4,11 +4,10 @@
   "description": "Backend para o sistema de Achados e Perdidos da faculdade",
   "main": "dist/server.js",
   "scripts": {
-    "test": "tsx --test --test-concurrency=1 tests/**/*.test.ts",
     "dev": "tsx watch src/server.ts",
     "build": "rimraf dist && tsc",
     "start": "node dist/server.js",
-    "test": "tsx --test tests/**/*.test.ts",
+    "test": "tsx --test --test-concurrency=1 tests/**/*.test.ts",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

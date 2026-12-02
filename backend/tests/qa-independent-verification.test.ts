@@ -76,12 +76,12 @@ describe('QA-02: Upload Anônimo Bloqueado', () => {
     }
   });
 
-  it('POST /api/upload sem Authorization header deve retornar 401 Unauthorized', async () => {
+  it('POST /api/v1/upload sem Authorization header deve retornar 401 Unauthorized', async () => {
     const formData = new FormData();
     const blob = new Blob(['test'], { type: 'text/plain' });
     formData.append('file', blob, 'test.txt');
 
-    const response = await fetch(`${baseUrl}/api/upload`, {
+    const response = await fetch(`${baseUrl}/api/v1/upload`, {
       method: 'POST',
       body: formData,
     });
@@ -91,8 +91,8 @@ describe('QA-02: Upload Anônimo Bloqueado', () => {
     assert.match(data.message, /Token de autenticação não fornecido/i);
   });
 
-  it('POST /api/upload com header Authorization inválido deve retornar 401 Unauthorized', async () => {
-    const response = await fetch(`${baseUrl}/api/upload`, {
+  it('POST /api/v1/upload com header Authorization inválido deve retornar 401 Unauthorized', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/upload`, {
       method: 'POST',
       headers: {
         Authorization: 'Bearer invalid_or_expired_token',
