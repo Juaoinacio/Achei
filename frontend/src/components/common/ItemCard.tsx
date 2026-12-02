@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { Item, UserSummary } from '../../types';
 import { toggleItemLike, toggleItemSave, getCurrentUser } from '../../services/api';
@@ -13,6 +13,7 @@ interface ItemCardProps {
   onOpenPinModal: (item: Item) => void;
   onOpenEditModal?: (item: Item) => void;
   onOpenDetailModal?: (item: Item, autoFocusComment?: boolean) => void;
+  onSocialUpdated?: (itemId: string, patch: { isLiked?: boolean; isSaved?: boolean; likesCount?: number }) => void;
 }
 
 export const ItemCard: React.FC<ItemCardProps> = ({
@@ -22,6 +23,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
   onOpenPinModal,
   onOpenEditModal,
   onOpenDetailModal,
+  onSocialUpdated,
 }) => {
   const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
 
@@ -29,13 +31,54 @@ export const ItemCard: React.FC<ItemCardProps> = ({
     setCurrentUser(getCurrentUser());
   }, []);
   const isAuthor = currentUser && item && currentUser.id === item.authorId;
+  const isStaffOrAdmin = currentUser?.role === 'STAFF_PORTARIA' || currentUser?.role === 'ADMIN';
+  const canManageClaims = Boolean(
+    item.isUnderStaffCustody ? isStaffOrAdmin : isAuthor || isStaffOrAdmin
+  );
+  const canEditItem = Boolean(
+    item.status !== 'RETURNED' &&
+      (item.isUnderStaffCustody ? isStaffOrAdmin : isAuthor || currentUser?.role === 'ADMIN')
+  );
+  const canValidatePin = Boolean(canManageClaims && item.activeClaimStatus === 'APPROVED');
+  const claimsCount = item._count?.claims ?? 0;
   const [liked, setLiked] = useState(item.isLiked ?? false);
   const [likeCount, setLikeCount] = useState(item._count?.likes ?? 0);
   const [saved, setSaved] = useState(item.isSaved ?? false);
   const [loadingLike, setLoadingLike] = useState(false);
   const [loadingSave, setLoadingSave] = useState(false);
 
-  async function handleToggleLike() {
+  const likedRef = useRef(liked);
+  const likeCountRef = useRef(likeCount);
+  const savedRef = useRef(saved);
+
+  // Mantém curtida e salvamento sincronizados quando as props do item mudam (ex: atualizado pelo modal)
+  useEffect(() => {
+    const nextLiked = item.isLiked ?? false;
+    const nextLikes = item._count?.likes ?? 0;
+    const nextSaved = item.isSaved ?? false;
+    likedRef.current = nextLiked;
+    likeCountRef.current = nextLikes;
+    savedRef.current = nextSaved;
+    setLiked(nextLiked);
+    setLikeCount(nextLikes);
+    setSaved(nextSaved);
+  }, [item.isLiked, item._count?.likes, item.isSaved]);
+
+  function getSyncedItem(): Item {
+    return {
+      ...item,
+      isLiked: likedRef.current,
+      isSaved: savedRef.current,
+      _count: {
+        hints: item._count?.hints ?? 0,
+        claims: item._count?.claims ?? 0,
+        likes: likeCountRef.current,
+      },
+    };
+  }
+
+  async function handleToggleLike(e: React.MouseEvent) {
+    e.stopPropagation();
     if (loadingLike || isAuthor) return;
     if (!currentUser) {
       if (typeof window !== 'undefined') {
@@ -44,25 +87,37 @@ export const ItemCard: React.FC<ItemCardProps> = ({
       return;
     }
     setLoadingLike(true);
-    const nextLiked = !liked;
-    const nextCount = nextLiked ? likeCount + 1 : Math.max(0, likeCount - 1);
+    const prevLiked = likedRef.current;
+    const prevCount = likeCountRef.current;
+    const nextLiked = !prevLiked;
+    const nextCount = nextLiked ? prevCount + 1 : Math.max(0, prevCount - 1);
+    likedRef.current = nextLiked;
+    likeCountRef.current = nextCount;
     setLiked(nextLiked);
     setLikeCount(nextCount);
+    onSocialUpdated?.(item.id, { isLiked: nextLiked, likesCount: nextCount });
 
     try {
       const res = await toggleItemLike(item.id);
+      likedRef.current = res.liked;
+      likeCountRef.current = res.totalLikes;
       setLiked(res.liked);
       setLikeCount(res.totalLikes);
+      onSocialUpdated?.(item.id, { isLiked: res.liked, likesCount: res.totalLikes });
     } catch {
       // Revert on failure
-      setLiked(liked);
-      setLikeCount(likeCount);
+      likedRef.current = prevLiked;
+      likeCountRef.current = prevCount;
+      setLiked(prevLiked);
+      setLikeCount(prevCount);
+      onSocialUpdated?.(item.id, { isLiked: prevLiked, likesCount: prevCount });
     } finally {
       setLoadingLike(false);
     }
   }
 
-  async function handleToggleSave() {
+  async function handleToggleSave(e: React.MouseEvent) {
+    e.stopPropagation();
     if (loadingSave || isAuthor) return;
     if (!currentUser) {
       if (typeof window !== 'undefined') {
@@ -71,15 +126,22 @@ export const ItemCard: React.FC<ItemCardProps> = ({
       return;
     }
     setLoadingSave(true);
-    const nextSaved = !saved;
+    const prevSaved = savedRef.current;
+    const nextSaved = !prevSaved;
+    savedRef.current = nextSaved;
     setSaved(nextSaved);
+    onSocialUpdated?.(item.id, { isSaved: nextSaved });
 
     try {
       const res = await toggleItemSave(item.id);
+      savedRef.current = res.saved;
       setSaved(res.saved);
+      onSocialUpdated?.(item.id, { isSaved: res.saved });
     } catch {
       // Revert on failure
-      setSaved(saved);
+      savedRef.current = prevSaved;
+      setSaved(prevSaved);
+      onSocialUpdated?.(item.id, { isSaved: prevSaved });
     } finally {
       setLoadingSave(false);
     }
@@ -90,7 +152,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
 
   const handleCardClick = () => {
     if (onOpenDetailModal) {
-      onOpenDetailModal(item);
+      onOpenDetailModal(getSyncedItem());
     } else {
       onOpenHintModal(item);
     }
@@ -132,7 +194,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
 
           {/* Badges de Tipo & Custódia + Ação de Editar do Autor */}
           <div className="flex items-center gap-1.5 flex-wrap justify-end">
-            {isAuthor && onOpenEditModal && (
+            {canEditItem && onOpenEditModal && (
               <span
                 role="button"
                 tabIndex={0}
@@ -227,16 +289,14 @@ export const ItemCard: React.FC<ItemCardProps> = ({
       <div className="flex items-center justify-between gap-2 pt-2 border-t border-brand-gray text-xs">
         <div className="flex items-center gap-1.5 flex-wrap">
           {/* Se for o autor, exibe apenas contador informativo das curtidas da comunidade */}
-          {isAuthor ? (
-            likeCount > 0 ? (
-              <span
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 font-semibold min-h-[44px] sm:min-h-0"
-                title="Curtidas recebidas da comunidade"
-              >
-                <i className="bx bxs-heart text-rose-500 text-sm"></i>
-                <span>{likeCount}</span>
-              </span>
-            ) : null
+          {isAuthor || isStaffOrAdmin ? (
+            <span
+              className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-slate-50 border border-brand-gray text-slate-600 min-h-[44px] sm:min-h-0"
+              title="Curtidas recebidas da comunidade"
+            >
+              <i className={`bx ${likeCount > 0 ? 'bxs-heart text-rose-500' : 'bx-heart text-slate-400'} text-lg`}></i>
+              <span className="text-sm font-bold">{likeCount}</span>
+            </span>
           ) : (
             <>
               {/* Botão Curtir com Heart Pop Spring [1, 1.3, 0.95, 1] */}
@@ -254,9 +314,9 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                 <motion.i
                   animate={{ scale: liked ? [1, 1.3, 0.95, 1] : 1 }}
                   transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
-                  className={`bx ${liked ? 'bxs-heart text-rose-500' : 'bx-heart'} text-base`}
+                  className={`bx ${liked ? 'bxs-heart text-rose-500' : 'bx-heart'} text-lg`}
                 />
-                <span>{likeCount}</span>
+                <span className="text-sm font-bold">{likeCount}</span>
               </button>
 
               {/* Botão Salvar com preenchimento suave e atualização otimista */}
@@ -271,7 +331,7 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                 title={!currentUser ? 'Faça login para salvar' : 'Salvar pertence'}
                 aria-label={saved ? 'Remover dos salvos' : 'Salvar pertence'}
               >
-                <i className={`bx ${saved ? 'bxs-bookmark text-brand-blue' : 'bx-bookmark'} text-base transition-transform duration-150`}></i>
+                <i className={`bx ${saved ? 'bxs-bookmark text-brand-blue' : 'bx-bookmark'} text-lg transition-transform duration-150`}></i>
               </button>
             </>
           )}
@@ -280,17 +340,17 @@ export const ItemCard: React.FC<ItemCardProps> = ({
           <button
             onClick={() => {
               if (onOpenDetailModal) {
-                onOpenDetailModal(item, false);
+                onOpenDetailModal(getSyncedItem(), false);
               } else {
                 onOpenHintModal(item);
               }
             }}
             className="flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-brand-gray text-slate-600 font-medium transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
             title="Ver item e comentários"
+            aria-label={`Comentários (${item._count?.hints ?? 0})`}
           >
-            <i className="bx bx-message-rounded-dots text-brand-blue text-base"></i>
-            <span className="hidden sm:inline">Comentários</span>
-            {item._count?.hints ? <span className="font-bold">{item._count.hints}</span> : null}
+            <i className="bx bx-message-rounded-dots text-brand-blue text-lg"></i>
+            <span className="text-sm font-bold">{item._count?.hints ?? 0}</span>
           </button>
         </div>
 
@@ -302,32 +362,11 @@ export const ItemCard: React.FC<ItemCardProps> = ({
               <span>{isLost ? 'Resolvido' : 'Devolvido'}</span>
             </span>
           ) : isLost ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon="bx-message-square-dots"
-              onClick={() => {
-                if (!currentUser) {
-                  if (typeof window !== 'undefined') {
-                    window.location.href = '/login?redirect=/';
-                  }
-                  return;
-                }
-                if (onOpenDetailModal) {
-                  onOpenDetailModal(item, true);
-                } else {
-                  onOpenHintModal(item);
-                }
-              }}
-            >
-              Vi esse item!
-            </Button>
-          ) : (
-            <div className="flex items-center gap-1.5">
+            !isAuthor && !isStaffOrAdmin ? (
               <Button
-                variant="primary"
+                variant="secondary"
                 size="sm"
-                leftIcon="bx-check-shield"
+                leftIcon="bx-message-square-dots"
                 onClick={() => {
                   if (!currentUser) {
                     if (typeof window !== 'undefined') {
@@ -335,13 +374,94 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     }
                     return;
                   }
-                  onOpenClaimModal(item);
+                  if (onOpenDetailModal) {
+                    onOpenDetailModal(getSyncedItem(), true);
+                  } else {
+                    onOpenHintModal(item);
+                  }
                 }}
               >
-                É meu!
+                Vi esse item!
               </Button>
+            ) : null
+          ) : (
+            <div className="flex items-center gap-1.5">
+              {!isAuthor && !isStaffOrAdmin && (
+                item.myClaimStatus === 'PENDING' ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 min-h-[44px] sm:min-h-0">
+                    <i className="bx bx-time-five text-sm"></i>
+                    <span>Solicitação enviada</span>
+                  </span>
+                ) : item.myClaimStatus === 'APPROVED' ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-brand-blue bg-brand-blueLight border border-brand-blue/30 min-h-[44px] sm:min-h-0"
+                    title="Confira seu código PIN no sininho de notificações para retirar o item"
+                  >
+                    <i className="bx bx-key text-sm"></i>
+                    <span>Aprovada (ver PIN)</span>
+                  </span>
+                ) : item.myClaimStatus === 'REJECTED' ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-red-700 bg-red-50 border border-red-200 min-h-[44px] sm:min-h-0"
+                    title="Sua solicitação foi recusada. Caso o item seja realmente seu, procure a portaria ou um responsável pelo sistema."
+                  >
+                    <i className="bx bx-x-circle text-sm"></i>
+                    <span>Recusada</span>
+                  </span>
+                ) : item.hasApprovedClaim ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200 min-h-[44px] sm:min-h-0"
+                    title="Este item já teve uma reivindicação aprovada e está aguardando retirada."
+                  >
+                    <i className="bx bx-lock-alt text-sm"></i>
+                    <span>Aguardando retirada</span>
+                  </span>
+                ) : (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    leftIcon="bx-check-shield"
+                    onClick={() => {
+                      if (!currentUser) {
+                        if (typeof window !== 'undefined') {
+                          window.location.href = '/login?redirect=/';
+                        }
+                        return;
+                      }
+                      onOpenClaimModal(item);
+                    }}
+                  >
+                    É meu!
+                  </Button>
+                )
+              )}
 
-              {item.isUnderStaffCustody && (
+              {canManageClaims && claimsCount > 0 && onOpenDetailModal && (
+                item.activeClaimStatus === 'APPROVED' || item.hasApprovedClaim ? (
+                  <button
+                    onClick={() => onOpenDetailModal(getSyncedItem(), false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-brand-blueLight hover:bg-blue-100 text-brand-blue border border-brand-blue/30 font-bold text-xs transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
+                    title="Reivindicação aprovada — clique para ver detalhes e prazo de retirada"
+                  >
+                    <i className="bx bx-check-circle text-sm"></i>
+                    <span>Aguardando retirada</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => onOpenDetailModal(getSyncedItem(), false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-brand-blueLight hover:bg-blue-100 text-brand-blue border border-brand-blue/30 font-bold text-xs transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue"
+                    title="Ver reivindicações recebidas"
+                  >
+                    <i className="bx bx-user-check text-sm"></i>
+                    <span>Reivindicações</span>
+                    <span className="px-1.5 py-0.5 rounded-full bg-brand-blue text-white text-[10px] leading-none font-bold">
+                      {claimsCount}
+                    </span>
+                  </button>
+                )
+              )}
+
+              {canValidatePin && (
                 <button
                   onClick={() => {
                     if (!currentUser) {
@@ -353,8 +473,8 @@ export const ItemCard: React.FC<ItemCardProps> = ({
                     onOpenPinModal(item);
                   }}
                   className="px-3 py-2 sm:py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 font-bold text-xs transition-colors cursor-pointer min-h-[44px] sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue flex items-center justify-center"
-                  title={!currentUser ? 'Faça login para validar PIN' : 'Validar PIN na Portaria'}
-                  aria-label="Validar PIN na Portaria"
+                  title="Validar PIN de entrega"
+                  aria-label="Validar PIN de entrega"
                 >
                   <i className="bx bx-key text-sm"></i>
                 </button>

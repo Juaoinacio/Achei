@@ -1,9 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Item, Hint } from '../../types';
+import { Item, Hint, Claim } from '../../types';
 import {
   getItemHints,
+  getItemClaims,
+  reviewClaim,
   submitHint,
   markHintHelpful,
   toggleItemLike,
@@ -17,6 +19,7 @@ interface ItemDetailModalProps {
   onClose: () => void;
   item: Item | null;
   onItemUpdated?: () => void;
+  onSocialUpdated?: (itemId: string, patch: { isLiked?: boolean; isSaved?: boolean; likesCount?: number }) => void;
   onOpenClaimModal?: (item: Item) => void;
   onOpenPinModal?: (item: Item) => void;
   onOpenEditModal?: (item: Item) => void;
@@ -49,6 +52,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   onClose,
   item,
   onItemUpdated,
+  onSocialUpdated,
   onOpenClaimModal,
   onOpenPinModal,
   onOpenEditModal,
@@ -66,10 +70,28 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const [submittingComment, setSubmittingComment] = useState(false);
   const [markingHelpfulId, setMarkingHelpfulId] = useState<string | null>(null);
   const [commentError, setCommentError] = useState('');
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [loadingClaims, setLoadingClaims] = useState(false);
+  const [reviewingClaimId, setReviewingClaimId] = useState<string | null>(null);
+  const [generatedPin, setGeneratedPin] = useState<{ claimId: string; pin: string } | null>(null);
+  const [claimFeedback, setClaimFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [claimsExpanded, setClaimsExpanded] = useState(false);
 
   const commentInputRef = useRef<HTMLInputElement>(null);
   const currentUser = getCurrentUser();
   const isAuthor = currentUser && item && currentUser.id === item.authorId;
+  const isStaffOrAdmin = currentUser?.role === 'STAFF_PORTARIA' || currentUser?.role === 'ADMIN';
+  const canManageClaims = Boolean(
+    item?.isUnderStaffCustody ? isStaffOrAdmin : isAuthor || isStaffOrAdmin
+  );
+  const canEditItem = Boolean(
+    item &&
+      item.status !== 'RETURNED' &&
+      (item.isUnderStaffCustody ? isStaffOrAdmin : isAuthor || currentUser?.role === 'ADMIN')
+  );
+  const hasApprovedClaim =
+    item?.activeClaimStatus === 'APPROVED' || claims.some((c) => c.status === 'APPROVED');
+  const canValidatePin = Boolean(canManageClaims && hasApprovedClaim);
   const isLost = item?.type === 'LOST';
 
   // Sincroniza dados ao abrir o modal
@@ -113,6 +135,33 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
     loadHints();
 
+    async function loadClaims() {
+      if (!canManageClaims || item!.type === 'LOST') {
+        setClaims([]);
+        return;
+      }
+      setLoadingClaims(true);
+      try {
+        const data = await getItemClaims(item!.id);
+        if (isMounted) {
+          setClaims(data);
+        }
+      } catch {
+        if (isMounted) {
+          setClaims([]);
+        }
+      } finally {
+        if (isMounted) {
+          setLoadingClaims(false);
+        }
+      }
+    }
+
+    setGeneratedPin(null);
+    setClaimFeedback(null);
+    setClaimsExpanded(false);
+    loadClaims();
+
     if (autoFocusComment) {
       setTimeout(() => {
         commentInputRef.current?.focus();
@@ -123,7 +172,41 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       clearTimeout(timer);
       isMounted = false;
     };
-  }, [isOpen, item, autoFocusComment]);
+  }, [isOpen, item?.id, autoFocusComment, canManageClaims]);
+
+  async function handleReviewClaim(claimId: string, status: 'APPROVED' | 'REJECTED') {
+    if (reviewingClaimId) return;
+    setReviewingClaimId(claimId);
+    try {
+      const res = await reviewClaim(claimId, status);
+      setClaims((prev) =>
+        prev.map((c) =>
+          c.id === claimId
+            ? { ...c, status, handoffPin: res.claim?.handoffPin ?? c.handoffPin }
+            : c
+        )
+      );
+      if (status === 'APPROVED' && res.pin) {
+        setGeneratedPin({ claimId, pin: res.pin });
+      }
+      setClaimFeedback({
+        message:
+          status === 'APPROVED'
+            ? 'Solicitação aprovada! PIN de entrega gerado com sucesso.'
+            : 'Solicitação rejeitada.',
+        type: 'success',
+      });
+      if (onItemUpdated) onItemUpdated();
+    } catch (err: unknown) {
+      const error = err as Error;
+      setClaimFeedback({
+        message: error.message || 'Erro ao analisar reivindicação.',
+        type: 'error',
+      });
+    } finally {
+      setReviewingClaimId(null);
+    }
+  }
 
   // Bloqueio de scroll do body e tecla Escape
   useEffect(() => {
@@ -153,17 +236,27 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       return;
     }
     setLoadingLike(true);
-    setLiked(!liked);
-    setLikeCount(liked ? likeCount - 1 : likeCount + 1);
+    const prevLiked = liked;
+    const prevCount = likeCount;
+    const nextLiked = !prevLiked;
+    const nextCount = nextLiked ? prevCount + 1 : Math.max(0, prevCount - 1);
+    setLiked(nextLiked);
+    setLikeCount(nextCount);
+    onSocialUpdated?.(item.id, { isLiked: nextLiked, likesCount: nextCount });
 
     try {
       const res = await toggleItemLike(item.id);
       setLiked(res.liked);
       setLikeCount(res.totalLikes);
-      if (onItemUpdated) onItemUpdated();
+      if (onSocialUpdated) {
+        onSocialUpdated(item.id, { isLiked: res.liked, likesCount: res.totalLikes });
+      } else if (onItemUpdated) {
+        onItemUpdated();
+      }
     } catch {
-      setLiked(liked);
-      setLikeCount(likeCount);
+      setLiked(prevLiked);
+      setLikeCount(prevCount);
+      onSocialUpdated?.(item.id, { isLiked: prevLiked, likesCount: prevCount });
     } finally {
       setLoadingLike(false);
     }
@@ -178,14 +271,22 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       return;
     }
     setLoadingSave(true);
-    setSaved(!saved);
+    const prevSaved = saved;
+    const nextSaved = !prevSaved;
+    setSaved(nextSaved);
+    onSocialUpdated?.(item.id, { isSaved: nextSaved });
 
     try {
       const res = await toggleItemSave(item.id);
       setSaved(res.saved);
-      if (onItemUpdated) onItemUpdated();
+      if (onSocialUpdated) {
+        onSocialUpdated(item.id, { isSaved: res.saved });
+      } else if (onItemUpdated) {
+        onItemUpdated();
+      }
     } catch {
-      setSaved(saved);
+      setSaved(prevSaved);
+      onSocialUpdated?.(item.id, { isSaved: prevSaved });
     } finally {
       setLoadingSave(false);
     }
@@ -338,7 +439,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {isAuthor && onOpenEditModal && (
+              {canEditItem && onOpenEditModal && (
                 <button
                   onClick={() => {
                     onClose();
@@ -453,6 +554,215 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                 </span>
               </div>
             )}
+
+            {/* Seção de Reivindicações Recebidas (Sanfona fechada por padrão) */}
+            {canManageClaims && !isLost && (loadingClaims || claims.some((c) => c.status !== 'REJECTED')) && (() => {
+              const activeClaimsList = claims.filter((c) => c.status !== 'REJECTED');
+              const approvedOrConfirmedClaim = activeClaimsList.find(
+                (c) => c.status === 'APPROVED' || c.status === 'CONFIRMED'
+              );
+              const visibleClaims = approvedOrConfirmedClaim ? [approvedOrConfirmedClaim] : activeClaimsList;
+              const pausedPendingCount = approvedOrConfirmedClaim
+                ? activeClaimsList.filter((c) => c.status === 'PENDING').length
+                : 0;
+
+              return (
+              <div className="mt-3 bg-slate-50 border border-brand-gray rounded-xl overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setClaimsExpanded((prev) => !prev)}
+                  className="w-full px-3 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-100/80 transition-colors cursor-pointer text-left"
+                  aria-expanded={claimsExpanded}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <i
+                      className={`bx ${
+                        approvedOrConfirmedClaim ? 'bx-check-circle' : 'bx-user-check'
+                      } text-brand-blue text-sm shrink-0`}
+                    ></i>
+                    <span className="font-bold text-xs uppercase tracking-wider text-slate-700 truncate">
+                      {approvedOrConfirmedClaim
+                        ? 'Reivindicação Aprovada'
+                        : `Reivindicações Recebidas (${activeClaimsList.length})`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[11px] text-slate-400 hidden sm:inline">
+                      {claimsExpanded ? 'Ocultar' : 'Ver detalhes'}
+                    </span>
+                    <i
+                      className={`bx bx-chevron-down text-slate-500 text-lg transition-transform duration-200 ${
+                        claimsExpanded ? 'rotate-180' : ''
+                      }`}
+                    ></i>
+                  </div>
+                </button>
+
+                {claimsExpanded && (
+                  <div className="px-3 pb-3 pt-1 border-t border-slate-200/80 space-y-2.5">
+                {claimFeedback && (
+                  <div
+                    className={`p-2 rounded-lg text-xs font-medium border ${
+                      claimFeedback.type === 'success'
+                        ? 'bg-brand-blueLight border-brand-blue/30 text-brand-blue'
+                        : 'bg-red-50 border-red-200 text-red-700'
+                    }`}
+                  >
+                    {claimFeedback.message}
+                  </div>
+                )}
+
+                {loadingClaims ? (
+                  <div className="py-3 flex items-center justify-center text-slate-400 gap-2 text-xs">
+                    <i className="bx bx-loader-alt bx-spin text-brand-blue"></i>
+                    <span>Carregando reivindicações...</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-52 overflow-y-auto custom-scrollbar pr-1">
+                    {visibleClaims.map((claim) => {
+                      const statusLabel =
+                        claim.status === 'PENDING'
+                          ? 'Pendente'
+                          : claim.status === 'APPROVED'
+                          ? 'Aprovada'
+                          : claim.status === 'CONFIRMED'
+                          ? 'Confirmada'
+                          : 'Rejeitada';
+                      const statusStyle =
+                        claim.status === 'PENDING'
+                          ? 'bg-amber-50 text-amber-700 border-amber-200'
+                          : claim.status === 'APPROVED' || claim.status === 'CONFIRMED'
+                          ? 'bg-brand-blueLight text-brand-blue border-brand-blue/30'
+                          : 'bg-slate-100 text-slate-500 border-slate-200';
+
+                      return (
+                        <div
+                          key={claim.id}
+                          className="p-2.5 bg-white border border-slate-200 rounded-xl space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Avatar
+                                src={claim.claimant?.avatarUrl}
+                                name={claim.claimant?.name || 'Usuário'}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-800 truncate">
+                                  {claim.claimant?.name || 'Usuário'}
+                                </p>
+                                <p className="text-[11px] text-slate-400 truncate">
+                                  {claim.claimant?.academicCourse || 'Unochapecó'} •{' '}
+                                  {formatRelativeTime(claim.createdAt)}
+                                </p>
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold border ${statusStyle}`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+
+                          {claim.secretDetails && (() => {
+                            const meetingMatch = claim.secretDetails.match(
+                              /\s*\[Ponto de Encontro Sugerido:\s*([^\]]+)\]\s*$/
+                            );
+                            const cleanDetails = meetingMatch
+                              ? claim.secretDetails.replace(meetingMatch[0], '').trim()
+                              : claim.secretDetails.trim();
+                            const suggestedMeeting = meetingMatch ? meetingMatch[1].trim() : null;
+
+                            return (
+                              <div className="space-y-1.5">
+                                <div className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-lg text-xs text-slate-700 leading-relaxed">
+                                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">
+                                    Descrição secreta enviada
+                                  </span>
+                                  {cleanDetails}
+                                </div>
+                                {suggestedMeeting && (
+                                  <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-50/70 border border-blue-100 rounded-lg text-xs text-slate-700">
+                                    <i className="bx bx-map-pin text-brand-blue text-sm shrink-0"></i>
+                                    <span>
+                                      <strong className="font-semibold text-slate-800">Ponto de encontro:</strong>{' '}
+                                      {suggestedMeeting}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
+
+                          {generatedPin && generatedPin.claimId === claim.id && (
+                            <div className="p-2.5 bg-brand-blueLight border border-brand-blue/30 rounded-lg text-xs text-brand-blue">
+                              <p className="font-semibold">
+                                Solicitação aprovada! O PIN de 6 dígitos foi enviado ao solicitante.
+                              </p>
+                              <p className="text-[11px] text-slate-600 mt-0.5">
+                                Na entrega física, peça o código ao solicitante e clique em <strong>Validar PIN</strong>.
+                              </p>
+                            </div>
+                          )}
+
+                          {claim.status === 'APPROVED' && claim.handoffPin?.expiresAt && (
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800">
+                              <i className="bx bx-time-five text-sm shrink-0"></i>
+                              <span>
+                                Prazo de retirada (3 dias úteis): até{' '}
+                                <strong>
+                                  {new Date(claim.handoffPin.expiresAt).toLocaleString('pt-BR', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}
+                                </strong>
+                              </span>
+                            </div>
+                          )}
+
+                          {claim.status === 'PENDING' && item.status !== 'RETURNED' && (
+                            <div className="flex items-center justify-end gap-2 pt-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={reviewingClaimId === claim.id}
+                                onClick={() => handleReviewClaim(claim.id, 'REJECTED')}
+                                className="text-slate-600 hover:text-red-600 hover:bg-red-50"
+                              >
+                                Rejeitar
+                              </Button>
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                leftIcon="bx-check"
+                                isLoading={reviewingClaimId === claim.id}
+                                onClick={() => handleReviewClaim(claim.id, 'APPROVED')}
+                              >
+                                Aprovar e gerar PIN
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {pausedPendingCount > 0 && (
+                      <div className="p-2.5 bg-slate-100/80 border border-slate-200 rounded-lg text-[11px] text-slate-600 flex items-start gap-2">
+                        <i className="bx bx-pause-circle text-slate-500 text-base shrink-0 mt-0.5"></i>
+                        <span>
+                          Outras <strong>{pausedPendingCount}</strong>{' '}
+                          {pausedPendingCount === 1 ? 'reivindicação está' : 'reivindicações estão'} em espera. Caso o item não seja retirado em até <strong>3 dias úteis</strong> (exceto sábados e domingos), o PIN expira automaticamente e elas voltam a aparecer.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+                  </div>
+                )}
+              </div>
+              );
+            })()}
           </div>
 
           {/* 3. Cabeçalho Fixo dos Comentários */}
@@ -543,16 +853,14 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             {/* Ações Sociais e Reivindicação */}
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <div className="flex items-center gap-1.5">
-                {isAuthor ? (
-                  likeCount > 0 ? (
-                    <span
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-500 text-xs font-semibold"
-                      title="Curtidas recebidas da comunidade"
-                    >
-                      <i className="bx bxs-heart text-rose-500 text-sm"></i>
-                      <span>{likeCount} {likeCount === 1 ? 'curtida' : 'curtidas'}</span>
-                    </span>
-                  ) : null
+                {isAuthor || isStaffOrAdmin ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600 text-xs font-bold"
+                    title="Curtidas recebidas da comunidade"
+                  >
+                    <i className={`bx ${likeCount > 0 ? 'bxs-heart text-rose-500' : 'bx-heart text-slate-400'} text-sm`}></i>
+                    <span>{likeCount}</span>
+                  </span>
                 ) : (
                   <>
                     {/* Curtir */}
@@ -599,27 +907,57 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                   </span>
                 ) : (
                   <>
-                    {!isLost && onOpenClaimModal && (
-                      <Button
-                        variant="primary"
-                        size="sm"
-                        leftIcon="bx-check-shield"
-                        onClick={() => {
-                          if (!currentUser) {
-                            if (typeof window !== 'undefined') {
-                              window.location.href = '/login?redirect=/';
+                    {!isLost && !isAuthor && !isStaffOrAdmin && onOpenClaimModal && (
+                      item.myClaimStatus === 'PENDING' ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200">
+                          <i className="bx bx-time-five text-sm"></i>
+                          Solicitação enviada
+                        </span>
+                      ) : item.myClaimStatus === 'APPROVED' ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-brand-blue bg-brand-blueLight border border-brand-blue/30"
+                          title="Confira seu código PIN no sininho de notificações"
+                        >
+                          <i className="bx bx-key text-sm"></i>
+                          Aprovada (ver PIN)
+                        </span>
+                      ) : item.myClaimStatus === 'REJECTED' ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-red-700 bg-red-50 border border-red-200"
+                          title="Sua reivindicação foi recusada. Caso o item seja realmente seu, procure a portaria ou um responsável pelo sistema."
+                        >
+                          <i className="bx bx-x-circle text-sm"></i>
+                          Reivindicação recusada
+                        </span>
+                      ) : item.hasApprovedClaim ? (
+                        <span
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200"
+                          title="Este item já teve uma reivindicação aprovada e está aguardando retirada."
+                        >
+                          <i className="bx bx-lock-alt text-sm"></i>
+                          Aguardando retirada
+                        </span>
+                      ) : (
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          leftIcon="bx-check-shield"
+                          onClick={() => {
+                            if (!currentUser) {
+                              if (typeof window !== 'undefined') {
+                                window.location.href = '/login?redirect=/';
+                              }
+                              return;
                             }
-                            return;
-                          }
-                          onClose();
-                          onOpenClaimModal(item);
-                        }}
-                      >
-                        É meu!
-                      </Button>
+                            onOpenClaimModal(item);
+                          }}
+                        >
+                          É meu!
+                        </Button>
+                      )
                     )}
 
-                    {item.isUnderStaffCustody && onOpenPinModal && (
+                    {!isLost && canValidatePin && onOpenPinModal && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -631,12 +969,11 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                             }
                             return;
                           }
-                          onClose();
                           onOpenPinModal(item);
                         }}
                         className="bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100 font-bold"
                       >
-                        PIN Portaria
+                        Validar PIN
                       </Button>
                     )}
                   </>

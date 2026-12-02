@@ -55,6 +55,7 @@ export default function HomePage() {
   const [selectedClaimItem, setSelectedClaimItem] = useState<Item | null>(null);
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
   const [selectedPinItem, setSelectedPinItem] = useState<Item | null>(null);
+  const [rankingRefreshKey, setRankingRefreshKey] = useState(0);
   const [isHintModalOpen, setIsHintModalOpen] = useState(false);
   const [selectedHintItem, setSelectedHintItem] = useState<Item | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -137,6 +138,32 @@ export default function HomePage() {
     if (typeFilter === 'ALL') return true;
     return item.type === typeFilter;
   });
+
+  const handleSocialUpdated = useCallback(
+    (itemId: string, patch: { isLiked?: boolean; isSaved?: boolean; likesCount?: number }) => {
+      const applyPatch = (it: Item): Item => {
+        if (it.id !== itemId) return it;
+        return {
+          ...it,
+          ...(patch.isLiked !== undefined ? { isLiked: patch.isLiked } : {}),
+          ...(patch.isSaved !== undefined ? { isSaved: patch.isSaved } : {}),
+          ...(patch.likesCount !== undefined
+            ? {
+                _count: {
+                  hints: it._count?.hints ?? 0,
+                  claims: it._count?.claims ?? 0,
+                  likes: patch.likesCount,
+                },
+              }
+            : {}),
+        };
+      };
+
+      setItems((prev) => prev.map(applyPatch));
+      setSelectedDetailItem((prev) => (prev ? applyPatch(prev) : prev));
+    },
+    []
+  );
 
   const handleOpenPublish = () => {
     if (!currentUser) {
@@ -416,6 +443,7 @@ export default function HomePage() {
                     setAutoFocusComment(focus ?? false);
                     setIsDetailModalOpen(true);
                   }}
+                  onSocialUpdated={handleSocialUpdated}
                   onOpenClaimModal={handleOpenClaim}
                   onOpenHintModal={(it) => {
                     if (!currentUser) {
@@ -445,7 +473,7 @@ export default function HomePage() {
           </section>
 
           {/* Coluna Direita: Status da Portaria e Ranking Comunitário */}
-          <RightSidebar />
+          <RightSidebar refreshKey={rankingRefreshKey} />
 
         </div>
       </main>
@@ -481,7 +509,14 @@ export default function HomePage() {
           setIsPinModalOpen(false);
           setSelectedPinItem(null);
         }}
-        onSuccess={() => fetchItems()}
+        onSuccess={() => {
+          fetchItems();
+          setRankingRefreshKey((prev) => prev + 1);
+          if (isDetailModalOpen) {
+            setIsDetailModalOpen(false);
+            setSelectedDetailItem(null);
+          }
+        }}
         item={selectedPinItem}
       />
 
@@ -530,6 +565,7 @@ export default function HomePage() {
         }}
         item={selectedDetailItem}
         onItemUpdated={() => fetchItems()}
+        onSocialUpdated={handleSocialUpdated}
         onOpenClaimModal={handleOpenClaim}
         onOpenPinModal={(it) => {
           setSelectedPinItem(it);
