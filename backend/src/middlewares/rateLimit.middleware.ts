@@ -3,7 +3,8 @@ import { Request, Response } from 'express';
 
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutos
-  max: 10, // máximo 10 requisições por IP
+  max: 10, // máximo 10 tentativas com falha por IP
+  skipSuccessfulRequests: true, // não penaliza logins bem-sucedidos
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req: Request, res: Response) => {
