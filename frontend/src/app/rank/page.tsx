@@ -76,6 +76,7 @@ export default function RankPage() {
             id: item.id,
             name: item.name,
             academicCourse: item.academicCourse || 'Graduação',
+            avatarUrl: item.avatarUrl ?? null,
             score: item.reputationScore ?? item.score ?? 0,
             returnedCount: item.returnedItemsCount ?? item.returnedCount ?? 0,
             foundCount: item.foundCount ?? 0,
@@ -337,7 +338,7 @@ export default function RankPage() {
                         <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-extrabold text-xs flex items-center justify-center mx-auto absolute -top-3 left-1/2 -translate-x-1/2 ring-2 ring-white">
                           2
                         </div>
-                        <Avatar name={top2.name} size="md" className="mx-auto mt-2" />
+                        <Avatar src={top2.avatarUrl} name={top2.name} size="md" className="mx-auto mt-2" />
                         <div>
                           <h4 className="font-bold text-xs sm:text-sm text-brand-dark truncate">{top2.name}</h4>
                           <p className="text-[10px] text-slate-500 truncate">{top2.academicCourse}</p>
@@ -361,7 +362,7 @@ export default function RankPage() {
                         <div className="w-8 h-8 rounded-full bg-brand-yellow text-brand-dark font-black text-sm flex items-center justify-center mx-auto absolute -top-4 left-1/2 -translate-x-1/2 shadow-xs ring-4 ring-white">
                           <i className="bx bxs-crown text-base"></i>
                         </div>
-                        <Avatar name={top1.name} size="lg" className="mx-auto mt-2 ring-2 ring-brand-yellow" />
+                        <Avatar src={top1.avatarUrl} name={top1.name} size="lg" className="mx-auto mt-2 ring-2 ring-brand-yellow" />
                         <div>
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 bg-brand-yellow px-2 py-0.5 rounded-md">
                             LÍDER DO CAMPUS
@@ -389,7 +390,7 @@ export default function RankPage() {
                         <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-900 font-extrabold text-xs flex items-center justify-center mx-auto absolute -top-3 left-1/2 -translate-x-1/2 ring-2 ring-white">
                           3
                         </div>
-                        <Avatar name={top3.name} size="md" className="mx-auto mt-2" />
+                        <Avatar src={top3.avatarUrl} name={top3.name} size="md" className="mx-auto mt-2" />
                         <div>
                           <h4 className="font-bold text-xs sm:text-sm text-brand-dark truncate">{top3.name}</h4>
                           <p className="text-[10px] text-slate-500 truncate">{top3.academicCourse}</p>
@@ -417,7 +418,7 @@ export default function RankPage() {
                           <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 font-extrabold text-xs flex items-center justify-center shrink-0">
                             {index + 4}
                           </span>
-                          <Avatar name={item.name} size="sm" />
+                          <Avatar src={item.avatarUrl} name={item.name} size="sm" />
                           <div>
                             <h4 className="font-bold text-xs sm:text-sm text-brand-dark">{item.name}</h4>
                             <p className="text-[11px] text-slate-500">{item.academicCourse}</p>
