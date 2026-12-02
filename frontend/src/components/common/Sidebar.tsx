@@ -3,7 +3,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'motion/react';
-import { CampusBlock, Category } from '../../types';
+import { CampusBlock, Category, UserSummary } from '../../types';
+import { getCurrentUser } from '../../services/api';
 import { Card } from '../ui';
 
 interface SidebarProps {
@@ -36,7 +37,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [openDropdown, setOpenDropdown] = useState<'blocks' | 'categories' | null>(null);
   const [blockSearch, setBlockSearch] = useState('');
   const [categorySearch, setCategorySearch] = useState('');
+  const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setCurrentUser(getCurrentUser());
+  }, []);
+
+  const isStaffOrAdmin =
+    currentUser?.role === 'ADMIN' || currentUser?.role === 'STAFF_PORTARIA';
 
   // Fecha qualquer combobox ao clicar fora
   useEffect(() => {
@@ -140,6 +149,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <i className="bx bx-trophy text-lg text-brand-yellow"></i>
           <span>Ranking Comunitário</span>
         </Link>
+
+        {isStaffOrAdmin && (
+          <Link
+            href="/admin"
+            className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-purple-50 text-purple-800 hover:bg-purple-100 font-bold text-sm transition-colors border border-purple-200/70 mt-1"
+          >
+            <i className="bx bx-shield-quarter text-lg text-purple-700"></i>
+            <span>{currentUser?.role === 'ADMIN' ? 'Painel Admin' : 'Painel Portaria'}</span>
+          </Link>
+        )}
       </Card>
 
       {/* Card Unificado de Filtros (Blocos + Categorias com Seleção Múltipla) */}

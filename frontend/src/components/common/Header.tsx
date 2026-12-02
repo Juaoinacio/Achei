@@ -161,15 +161,29 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2 sm:gap-3">
           {isLogged ? (
             <>
-              <Button
-                variant="primary"
-                size="sm"
-                leftIcon="bx-plus"
-                onClick={onOpenPublishModal}
-                className="hidden sm:inline-flex"
-              >
-                Publicar Item
-              </Button>
+              {(user?.role === 'ADMIN' || user?.role === 'STAFF_PORTARIA') && (
+                <Link
+                  href="/admin"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-white bg-white/15 hover:bg-white/25 border border-white/20 transition-colors"
+                  title={user.role === 'ADMIN' ? 'Painel Administrativo' : 'Painel da Portaria'}
+                >
+                  <i className="bx bx-shield-quarter text-base text-brand-yellow"></i>
+                  <span className="hidden md:inline">
+                    {user.role === 'ADMIN' ? 'Admin' : 'Portaria'}
+                  </span>
+                </Link>
+              )}
+
+              <div className="hidden lg:block">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leftIcon="bx-plus"
+                  onClick={onOpenPublishModal}
+                >
+                  Publicar Item
+                </Button>
+              </div>
 
               {/* Notificações com Popover Funcional Limpo */}
               <div className="relative" ref={notifRef}>

@@ -193,8 +193,61 @@ export async function getCampusBlocks(): Promise<CampusBlock[]> {
   return fetchApi<CampusBlock[]>('/blocks');
 }
 
+export async function createCampusBlock(data: {
+  name: string;
+  description?: string | null;
+  campus?: string;
+}): Promise<{ message: string; block: CampusBlock }> {
+  return fetchApi<{ message: string; block: CampusBlock }>('/blocks', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateCampusBlock(
+  id: string,
+  data: { name?: string; description?: string | null; campus?: string }
+): Promise<{ message: string; block: CampusBlock }> {
+  return fetchApi<{ message: string; block: CampusBlock }>(`/blocks/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteCampusBlock(id: string): Promise<{ message: string }> {
+  return fetchApi<{ message: string }>(`/blocks/${id}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function getCategories(): Promise<Category[]> {
   return fetchApi<Category[]>('/categories');
+}
+
+export async function createCategory(data: {
+  name: string;
+  iconName?: string;
+}): Promise<{ message: string; category: Category }> {
+  return fetchApi<{ message: string; category: Category }>('/categories', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateCategory(
+  id: string,
+  data: { name?: string; iconName?: string }
+): Promise<{ message: string; category: Category }> {
+  return fetchApi<{ message: string; category: Category }>(`/categories/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteCategory(id: string): Promise<{ message: string }> {
+  return fetchApi<{ message: string }>(`/categories/${id}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function getCourses(): Promise<Course[]> {
@@ -433,6 +486,69 @@ export async function getLeaderboard(): Promise<unknown> {
 
 export async function getBadgesList(): Promise<unknown> {
   return fetchApi<unknown>('/badges');
+}
+
+// ==========================================
+// PAINEL ADMINISTRATIVO & PORTARIA
+// ==========================================
+
+export interface AdminStats {
+  activeItems: number;
+  custodyItems: number;
+  returnedItems: number;
+  pendingClaims: number;
+  approvedClaims: number;
+  totalUsers: number;
+  staffCount: number;
+  totalBlocks: number;
+  totalCategories: number;
+}
+
+export interface AdminUserItem extends UserSummary {
+  createdAt?: string;
+  _count?: {
+    items: number;
+    claims: number;
+  };
+}
+
+export async function getAdminStats(): Promise<AdminStats> {
+  return fetchApi<AdminStats>('/admin/stats');
+}
+
+export async function getAdminUsers(params?: {
+  q?: string;
+  role?: 'ALL' | 'STUDENT' | 'STAFF_PORTARIA' | 'ADMIN';
+}): Promise<AdminUserItem[]> {
+  const qs = new URLSearchParams();
+  if (params?.q) qs.append('q', params.q);
+  if (params?.role && params.role !== 'ALL') qs.append('role', params.role);
+  const query = qs.toString();
+  return fetchApi<AdminUserItem[]>(`/admin/users${query ? `?${query}` : ''}`);
+}
+
+export async function createStaffMember(data: {
+  name: string;
+  email: string;
+  password: string;
+  role: 'STAFF_PORTARIA' | 'ADMIN';
+  academicCourse?: string;
+  workLocation?: string | null;
+}): Promise<{ message: string; user: AdminUserItem }> {
+  return fetchApi<{ message: string; user: AdminUserItem }>('/admin/staff', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateAdminUserRole(
+  id: string,
+  data: { role: 'STUDENT' | 'STAFF_PORTARIA' | 'ADMIN'; workLocation?: string | null }
+): Promise<{ message: string; user: AdminUserItem }> {
+  return fetchApi<{ message: string; user: AdminUserItem }>(`/admin/users/${id}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
 }
 
 // ==========================================
