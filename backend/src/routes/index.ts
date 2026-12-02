@@ -9,6 +9,7 @@ import { claimRoutes } from './claim.routes';
 import { badgeRoutes } from './badge.routes';
 import { uploadRoutes } from './upload.routes';
 import { courseRoutes } from './course.routes';
+import { adminRoutes } from './admin.routes';
 
 const apiRoutes = Router();
 
@@ -21,6 +22,7 @@ apiRoutes.use('/items', itemRoutes);
 apiRoutes.use('/hints', hintRoutes);
 apiRoutes.use('/claims', claimRoutes);
 apiRoutes.use('/upload', uploadRoutes);
+apiRoutes.use('/admin', adminRoutes);
 apiRoutes.use('/', badgeRoutes);
 
 export { apiRoutes };
