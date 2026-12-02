@@ -84,6 +84,18 @@ export const Header: React.FC<HeaderProps> = ({
     }
   }
 
+  async function handleMarkOneRead(id: string) {
+    try {
+      await markNotificationsAsRead(id);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch {
+      // Ignora falha
+    }
+  }
+
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
@@ -232,14 +244,27 @@ export const Header: React.FC<HeaderProps> = ({
                             <p className="text-xs text-slate-600 leading-relaxed mt-1 break-words">
                               {notif.message}
                             </p>
-                            <p className="text-[10px] text-slate-400 mt-1.5">
-                              {new Date(notif.createdAt).toLocaleString('pt-BR', {
-                                day: '2-digit',
-                                month: '2-digit',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </p>
+                            <div className="flex items-center justify-between gap-2 mt-1.5">
+                              <p className="text-[10px] text-slate-400">
+                                {new Date(notif.createdAt).toLocaleString('pt-BR', {
+                                  day: '2-digit',
+                                  month: '2-digit',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </p>
+                              {!notif.isRead && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkOneRead(notif.id)}
+                                  className="text-[10px] font-semibold text-brand-blue hover:underline flex items-center gap-0.5 cursor-pointer"
+                                  title="Marcar esta notificação como lida"
+                                >
+                                  <i className="bx bx-check text-xs"></i>
+                                  <span>Marcar como lida</span>
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>
