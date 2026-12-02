@@ -315,7 +315,7 @@ export const PublishModal: React.FC<PublishModalProps> = ({
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="block text-xs font-bold text-brand-dark">Foto do Pertence</label>
-            <span className="text-[10px] text-slate-400 font-medium">Cloudinary • achei/items</span>
+            <span className="text-[10px] text-slate-400 font-medium">Opcional</span>
           </div>
 
           {previewImage ? (
@@ -330,7 +330,9 @@ export const PublishModal: React.FC<PublishModalProps> = ({
                   <i className="bx bx-check-circle text-amber-600"></i>
                   {uploadingImage ? 'Enviando imagem...' : 'Foto selecionada'}
                 </p>
-                <p className="text-[10px] text-slate-400 truncate">{photoUrl || 'Carregamento local ativo'}</p>
+                <p className="text-[11px] text-slate-500">
+                  {uploadingImage ? 'Aguarde o envio da foto...' : 'Imagem pronta para publicação'}
+                </p>
               </div>
               <button
                 type="button"
