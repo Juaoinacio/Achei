@@ -1,30 +1,33 @@
-# Imagem Node.js oficial estável baseada em Debian Slim (ideal para compatibilidade do Prisma Engine)
+# ─── Build & Runtime Stage (Node 20 Slim + OpenSSL para Prisma Engine) ─────────
 FROM node:20-slim
 
 # Instala OpenSSL necessário para o Prisma Engine rodar no Linux
-RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN apt-get update -y && \
+    apt-get install -y --no-install-recommends openssl ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
 
-# Diretório de trabalho dentro do container
 WORKDIR /app
 
-# Copia definições de pacotes e schema do Prisma
+# Copia manifests e schema do Prisma primeiro (otimiza cache do Docker)
 COPY package*.json ./
+COPY prisma.config.ts ./
 COPY prisma ./prisma/
 
-# Instala todas as dependências (incluindo devDependencies para build e seeds com tsx)
-RUN npm install
+# Instala dependências de forma reproduzível
+RUN npm ci
 
-# Gera o client do Prisma para o ambiente Linux
+# Gera o Prisma Client para o ambiente Linux
 RUN npx prisma generate
 
-# Copia todo o código fonte da API
+# Copia o código-fonte da API e compila o TypeScript
 COPY . .
-
-# Compila o TypeScript para JavaScript na pasta dist/
 RUN npm run build
 
-# Expõe a porta padrão da API
+# Variáveis padrão (Render injeta PORT automaticamente)
+ENV NODE_ENV=production
+ENV PORT=3333
+
 EXPOSE 3333
 
-# Comando padrão de inicialização (orquestrado pelo docker-compose)
-CMD ["node", "dist/server.js"]
+# Ao iniciar: aplica migrations pendentes, garante seed institucional e sobe a API
+CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts && node dist/server.js"]
