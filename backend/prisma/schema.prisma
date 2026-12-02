@@ -58,6 +58,7 @@ model User {
   role            UserRole @default(STUDENT)
   academicCourse  String?
   academicPeriod  Int?
+  workLocation    String?
   avatarUrl       String?
   banerUrl        String?
   isVerified      Boolean  @default(false)

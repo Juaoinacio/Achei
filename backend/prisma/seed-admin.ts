@@ -24,8 +24,9 @@ export async function seedAdmin() {
       role: UserRole.ADMIN,
       academicCourse: 'DTI - Tecnologia da Informação',
       academicPeriod: null,
+      workLocation: 'Bloco R',
       isVerified: true,
-      reputationScore: 500,
+      reputationScore: 0,
     },
   });
 

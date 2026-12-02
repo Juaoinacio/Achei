@@ -456,11 +456,20 @@ export class ItemController {
 
   async create(req: Request, res: Response): Promise<void> {
     const userId = req.user!.id;
+    const userRole = req.user!.role;
+    const isStaffOrAdmin = userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA';
     const data = createItemSchema.parse(req.body);
 
-    const [categoryExists, blockExists] = await Promise.all([
+    if (isStaffOrAdmin && data.type === ItemType.LOST) {
+      throw new AppError('Contas de portaria ou administradores só podem cadastrar itens encontrados.', 403);
+    }
+
+    const [categoryExists, blockExists, authorRecord] = await Promise.all([
       prisma.category.findUnique({ where: { id: data.categoryId } }),
       prisma.campusBlock.findUnique({ where: { id: data.blockId } }),
+      isStaffOrAdmin
+        ? prisma.user.findUnique({ where: { id: userId }, select: { workLocation: true } })
+        : Promise.resolve(null),
     ]);
 
     if (!categoryExists) {
@@ -470,6 +479,11 @@ export class ItemController {
     if (!blockExists) {
       throw new AppError('O bloco informado não existe.', 400);
     }
+
+    const finalIsUnderStaffCustody = isStaffOrAdmin ? true : (data.isUnderStaffCustody ?? false);
+    const finalCustodyLocation = isStaffOrAdmin
+      ? (data.custodyLocation?.trim() || authorRecord?.workLocation?.trim() || 'Portaria Central')
+      : (data.custodyLocation?.trim() || null);
 
     const item = await prisma.item.create({
       data: {
@@ -481,8 +495,8 @@ export class ItemController {
         specificLocation: data.specificLocation?.trim() || null,
         photoUrl: data.photoUrl || null,
         hasReward: data.hasReward ?? false,
-        isUnderStaffCustody: data.isUnderStaffCustody ?? false,
-        custodyLocation: data.custodyLocation?.trim() || null,
+        isUnderStaffCustody: finalIsUnderStaffCustody,
+        custodyLocation: finalCustodyLocation,
         authorId: userId,
       },
       include: {

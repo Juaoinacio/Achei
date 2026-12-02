@@ -8,6 +8,7 @@ const updateProfileSchema = z.object({
   name: z.string().min(3).optional(),
   academicCourse: z.string().nullable().optional(),
   academicPeriod: z.number().int().min(1).max(12).nullable().optional(),
+  workLocation: z.string().max(120).nullable().optional(),
   avatarUrl: z.string().url().nullable().optional(),
   banerUrl: z.string().url().nullable().optional(),
   bannerUrl: z.string().url().nullable().optional(),
@@ -30,6 +31,7 @@ export class UserController {
         role: true,
         academicCourse: true,
         academicPeriod: true,
+        workLocation: true,
         avatarUrl: true,
         banerUrl: true,
         isVerified: true,
@@ -73,6 +75,9 @@ export class UserController {
     if (data.name !== undefined) updateData.name = data.name.trim();
     if (data.academicCourse !== undefined) updateData.academicCourse = data.academicCourse;
     if (data.academicPeriod !== undefined) updateData.academicPeriod = data.academicPeriod;
+    if (data.workLocation !== undefined) {
+      updateData.workLocation = data.workLocation ? data.workLocation.trim() : null;
+    }
     if (data.avatarUrl !== undefined) updateData.avatarUrl = data.avatarUrl;
     
     const banner = data.banerUrl !== undefined ? data.banerUrl : data.bannerUrl;
@@ -94,6 +99,7 @@ export class UserController {
         role: true,
         academicCourse: true,
         academicPeriod: true,
+        workLocation: true,
         avatarUrl: true,
         banerUrl: true,
         isVerified: true,
@@ -123,6 +129,7 @@ export class UserController {
         name: true,
         academicCourse: true,
         academicPeriod: true,
+        workLocation: true,
         avatarUrl: true,
         banerUrl: true,
         reputationScore: true,
