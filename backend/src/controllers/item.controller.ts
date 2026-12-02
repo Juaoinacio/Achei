@@ -2,9 +2,11 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
-import { ItemType, ItemStatus, Prisma } from '@prisma/client';
+import { ItemType, ItemStatus, NotificationType, Prisma } from '@prisma/client';
 import { gamificationService } from '../services/gamification.service';
 import { CloudinaryService } from '../services/cloudinary.service';
+import { notifyAdminsAndStaff } from '../utils/notification.util';
+import { expireStaleApprovedClaims } from '../utils/claimExpiration.util';
 
 const createItemSchema = z.object({
   title: z.string().min(3, 'O título deve ter no mínimo 3 caracteres.'),
@@ -169,6 +171,23 @@ export class ItemController {
     let userLikes = new Set<string>();
     let userSaves = new Set<string>();
     const activeClaimMap = new Map<string, { id: string; status: 'PENDING' | 'APPROVED' }>();
+    const myClaimStatusMap = new Map<string, 'PENDING' | 'APPROVED' | 'REJECTED' | 'CONFIRMED'>();
+    const approvedClaimItemIds = new Set<string>();
+
+    const allItemIds = rawItems.map((i) => i.id);
+    if (allItemIds.length > 0) {
+      await expireStaleApprovedClaims();
+      const approvedClaims = await prisma.claim.findMany({
+        where: {
+          itemId: { in: allItemIds },
+          status: 'APPROVED',
+        },
+        select: { itemId: true },
+      });
+      for (const c of approvedClaims) {
+        approvedClaimItemIds.add(c.itemId);
+      }
+    }
 
     if (req.user) {
       const itemIds = rawItems.map((i) => i.id);
@@ -189,7 +208,7 @@ export class ItemController {
         ];
       }
 
-      const [likes, saves, activeClaims] = await Promise.all([
+      const [likes, saves, activeClaims, myClaims] = await Promise.all([
         prisma.itemLike.findMany({
           where: { userId: req.user.id, itemId: { in: itemIds } },
           select: { itemId: true },
@@ -209,6 +228,17 @@ export class ItemController {
           },
           orderBy: { createdAt: 'desc' },
         }),
+        prisma.claim.findMany({
+          where: {
+            itemId: { in: itemIds },
+            claimantId: req.user.id,
+          },
+          select: {
+            itemId: true,
+            status: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        }),
       ]);
 
       userLikes = new Set(likes.map((l) => l.itemId));
@@ -224,6 +254,15 @@ export class ItemController {
           });
         }
       }
+
+      for (const claim of myClaims) {
+        if (!myClaimStatusMap.has(claim.itemId)) {
+          myClaimStatusMap.set(
+            claim.itemId,
+            claim.status as 'PENDING' | 'APPROVED' | 'REJECTED' | 'CONFIRMED'
+          );
+        }
+      }
     }
 
     // Formata itens derivando thumbnailUrl e suportando view=compact
@@ -233,6 +272,8 @@ export class ItemController {
       const activeClaim = activeClaimMap.get(item.id);
       const activeClaimId = activeClaim ? activeClaim.id : null;
       const activeClaimStatus = activeClaim ? activeClaim.status : null;
+      const myClaimStatus = myClaimStatusMap.get(item.id) ?? null;
+      const hasApprovedClaim = approvedClaimItemIds.has(item.id);
       const thumbnailUrl = CloudinaryService.getThumbnailUrl(item.photoUrl);
       const optimizedPhotoUrl = CloudinaryService.getOptimizedImageUrl(item.photoUrl) || item.photoUrl;
 
@@ -248,6 +289,8 @@ export class ItemController {
           isUnderStaffCustody: item.isUnderStaffCustody,
           activeClaimId,
           activeClaimStatus,
+          myClaimStatus,
+          hasApprovedClaim,
           authorId: item.authorId,
           categoryId: item.categoryId,
           blockId: item.blockId,
@@ -268,6 +311,8 @@ export class ItemController {
         thumbnailUrl,
         activeClaimId,
         activeClaimStatus,
+        myClaimStatus,
+        hasApprovedClaim,
         isLiked,
         isSaved,
       };
@@ -341,6 +386,13 @@ export class ItemController {
     let isSaved = false;
     let activeClaimId: string | null = null;
     let activeClaimStatus: 'PENDING' | 'APPROVED' | null = null;
+    let myClaimStatus: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CONFIRMED' | null = null;
+    await expireStaleApprovedClaims(id);
+    const approvedClaimForItem = await prisma.claim.findFirst({
+      where: { itemId: id, status: 'APPROVED' },
+      select: { id: true },
+    });
+    const hasApprovedClaim = !!approvedClaimForItem;
 
     if (req.user) {
       const isStaffOrAdmin = req.user.role === 'ADMIN' || req.user.role === 'STAFF_PORTARIA';
@@ -355,7 +407,7 @@ export class ItemController {
         claimWhere.claimantId = req.user.id;
       }
 
-      const [like, save, activeClaims] = await Promise.all([
+      const [like, save, activeClaims, myClaim] = await Promise.all([
         prisma.itemLike.findUnique({
           where: { userId_itemId: { userId: req.user.id, itemId: id } },
         }),
@@ -367,6 +419,11 @@ export class ItemController {
           select: { id: true, status: true, claimantId: true },
           orderBy: { createdAt: 'desc' },
         }),
+        prisma.claim.findFirst({
+          where: { itemId: id, claimantId: req.user.id },
+          select: { status: true },
+          orderBy: { createdAt: 'desc' },
+        }),
       ]);
       isLiked = !!like;
       isSaved = !!save;
@@ -375,6 +432,9 @@ export class ItemController {
       if (targetClaim) {
         activeClaimId = targetClaim.id;
         activeClaimStatus = targetClaim.status as 'PENDING' | 'APPROVED';
+      }
+      if (myClaim) {
+        myClaimStatus = myClaim.status as 'PENDING' | 'APPROVED' | 'REJECTED' | 'CONFIRMED';
       }
     }
 
@@ -387,6 +447,8 @@ export class ItemController {
       thumbnailUrl,
       activeClaimId,
       activeClaimStatus,
+      myClaimStatus,
+      hasApprovedClaim,
       isLiked,
       isSaved,
     });
@@ -437,6 +499,17 @@ export class ItemController {
       await gamificationService.addPoints(userId, 5);
     }
 
+    // Notifica ADMIN / STAFF_PORTARIA quando um item é entregue na Portaria / Central de Achados
+    if (item.isUnderStaffCustody) {
+      await notifyAdminsAndStaff({
+        type: NotificationType.ITEM_FOUND,
+        title: 'Novo item entregue na Portaria',
+        message: `O item "${item.title}" foi cadastrado sob custódia da Portaria${item.custodyLocation ? ` (${item.custodyLocation})` : ''}.`,
+        referenceId: item.id,
+        excludeUserIds: [userId],
+      });
+    }
+
     res.status(201).json({
       message: 'Item publicado com sucesso!',
       item: {
@@ -458,7 +531,15 @@ export class ItemController {
       throw new AppError('Item não encontrado.', 404);
     }
 
-    if (item.authorId !== userId && userRole !== 'ADMIN') {
+    const isStaffOrAdmin = userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA';
+    if (item.isUnderStaffCustody) {
+      if (!isStaffOrAdmin) {
+        throw new AppError(
+          'Este item está sob guarda da Portaria. Apenas a portaria ou administradores podem editá-lo.',
+          403
+        );
+      }
+    } else if (item.authorId !== userId && userRole !== 'ADMIN') {
       throw new AppError('Você não tem permissão para editar este item.', 403);
     }
 

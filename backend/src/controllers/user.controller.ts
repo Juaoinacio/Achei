@@ -221,4 +221,40 @@ export class UserController {
 
     res.json(saved.map((s) => s.item));
   }
+
+  async getMyNotifications(req: Request, res: Response): Promise<void> {
+    const userId = req.user!.id;
+
+    const notifications = await prisma.notification.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+    });
+
+    const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+    res.json({
+      notifications,
+      unreadCount,
+    });
+  }
+
+  async markNotificationsAsRead(req: Request, res: Response): Promise<void> {
+    const userId = req.user!.id;
+    const notificationId = typeof req.body?.id === 'string' ? req.body.id : undefined;
+
+    if (notificationId) {
+      await prisma.notification.updateMany({
+        where: { id: notificationId, userId },
+        data: { isRead: true },
+      });
+    } else {
+      await prisma.notification.updateMany({
+        where: { userId, isRead: false },
+        data: { isRead: true },
+      });
+    }
+
+    res.json({ message: 'Notificações marcadas como lidas.' });
+  }
 }

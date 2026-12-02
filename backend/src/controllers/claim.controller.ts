@@ -6,6 +6,8 @@ import { prisma } from '../config/prisma';
 import { AppError } from '../middlewares/error.middleware';
 import { ClaimStatus, NotificationType, ItemStatus } from '@prisma/client';
 import { gamificationService } from '../services/gamification.service';
+import { notifyAdminsAndStaff } from '../utils/notification.util';
+import { addBusinessDays, expireStaleApprovedClaims } from '../utils/claimExpiration.util';
 
 export function generateSecurePin(): string {
   return crypto.randomInt(100000, 1000000).toString();
@@ -43,7 +45,12 @@ export class ClaimController {
   async createClaim(req: Request, res: Response): Promise<void> {
     const itemId = req.params.itemId as string;
     const userId = req.user!.id;
+    const userRole = req.user!.role;
     const { secretDetails } = createClaimSchema.parse(req.body);
+
+    if (userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA') {
+      throw new AppError('Contas administrativas ou de portaria não podem reivindicar itens como proprietários.', 403);
+    }
 
     const item = await prisma.item.findUnique({
       where: { id: itemId },
@@ -61,16 +68,42 @@ export class ClaimController {
       throw new AppError('Este item já foi finalizado ou devolvido.', 400);
     }
 
-    const existingPendingClaim = await prisma.claim.findFirst({
+    // Expira automaticamente aprovações cujo prazo de 3 dias úteis já passou
+    await expireStaleApprovedClaims(itemId);
+
+    const alreadyApprovedClaim = await prisma.claim.findFirst({
+      where: {
+        itemId,
+        status: ClaimStatus.APPROVED,
+      },
+      select: { id: true },
+    });
+
+    if (alreadyApprovedClaim) {
+      throw new AppError(
+        'Este item já possui uma reivindicação aprovada e está aguardando retirada.',
+        409,
+        'ITEM_ALREADY_CLAIMED'
+      );
+    }
+
+    const existingClaim = await prisma.claim.findFirst({
       where: {
         itemId,
         claimantId: userId,
-        status: { in: ['PENDING', 'APPROVED'] },
       },
+      orderBy: { createdAt: 'desc' },
     });
 
-    if (existingPendingClaim) {
-      throw new AppError('Você já possui uma solicitação em andamento para este item.', 409, 'DUPLICATE_CLAIM');
+    if (existingClaim) {
+      if (existingClaim.status === 'REJECTED') {
+        throw new AppError(
+          'Sua reivindicação anterior para este item foi recusada. Caso o pertence seja realmente seu, procure a portaria ou um responsável pelo sistema.',
+          409,
+          'CLAIM_REJECTED'
+        );
+      }
+      throw new AppError('Você já enviou uma solicitação de reivindicação para este item.', 409, 'DUPLICATE_CLAIM');
     }
 
     const claim = await prisma.claim.create({
@@ -98,6 +131,15 @@ export class ClaimController {
       },
     });
 
+    // Notify ADMIN / STAFF_PORTARIA
+    await notifyAdminsAndStaff({
+      type: NotificationType.CLAIM_REQUEST,
+      title: 'Nova reivindicação registrada',
+      message: `Um usuário reivindicou o item "${item.title}"${item.isUnderStaffCustody ? ' (sob custódia da Portaria)' : ''}.`,
+      referenceId: claim.id,
+      excludeUserIds: [item.authorId, userId],
+    });
+
     res.status(201).json({
       message: 'Solicitação de retirada enviada com sucesso! Aguarde a análise dos detalhes.',
       claim,
@@ -115,9 +157,17 @@ export class ClaimController {
       throw new AppError('Item não encontrado.', 404);
     }
 
-    if (item.authorId !== userId && userRole !== 'ADMIN' && userRole !== 'STAFF_PORTARIA') {
+    const isStaffOrAdmin = userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA';
+    if (item.isUnderStaffCustody) {
+      if (!isStaffOrAdmin) {
+        throw new AppError('Este item está sob guarda da Portaria. Apenas a portaria ou administradores podem gerenciar reivindicações.', 403);
+      }
+    } else if (item.authorId !== userId && !isStaffOrAdmin) {
       throw new AppError('Apenas o autor do post ou a portaria pode ver todas as reivindicações.', 403);
     }
+
+    // Expira automaticamente aprovações cujo prazo de 3 dias úteis já passou
+    await expireStaleApprovedClaims(itemId);
 
     // SEC-03 & SEC-06: Remoção de 'code' e 'securityCode' da projeção para evitar vazamento
     const claims = await prisma.claim.findMany({
@@ -231,7 +281,12 @@ export class ClaimController {
       throw new AppError('Solicitação não encontrada.', 404);
     }
 
-    if (claim.item.authorId !== userId && userRole !== 'ADMIN' && userRole !== 'STAFF_PORTARIA') {
+    const isStaffOrAdmin = userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA';
+    if (claim.item.isUnderStaffCustody) {
+      if (!isStaffOrAdmin) {
+        throw new AppError('Este item foi entregue na Portaria. Apenas a portaria ou administradores podem aprovar ou rejeitar reivindicações.', 403);
+      }
+    } else if (claim.item.authorId !== userId && !isStaffOrAdmin) {
       throw new AppError('Apenas o autor do item ou a portaria pode aprovar ou rejeitar reivindicações.', 403);
     }
 
@@ -239,15 +294,36 @@ export class ClaimController {
       throw new AppError('Esta solicitação já foi concluída e confirmada.', 400);
     }
 
+    // Expira automaticamente aprovações cujo prazo de 3 dias úteis já passou
+    await expireStaleApprovedClaims(claim.itemId);
+
     let generatedPinCode: string | null = null;
 
     if (status === 'APPROVED') {
+      // Garante que nunca exista mais de 1 PIN ativo por item
+      const anotherApprovedClaim = await prisma.claim.findFirst({
+        where: {
+          itemId: claim.itemId,
+          status: ClaimStatus.APPROVED,
+          id: { not: claim.id },
+        },
+        select: { id: true },
+      });
+
+      if (anotherApprovedClaim) {
+        throw new AppError(
+          'Já existe uma reivindicação aprovada com PIN ativo aguardando retirada para este item (prazo de 3 dias úteis).',
+          409,
+          'ACTIVE_PIN_EXISTS'
+        );
+      }
+
       // SEC-03: Geração com crypto.randomInt seguro
       generatedPinCode = generateSecurePin();
       const hashedPin = await hashPin(generatedPinCode);
 
-      const expiresAt = new Date();
-      expiresAt.setHours(expiresAt.getHours() + 48); // Válido por 48h
+      // Válido por 3 dias úteis (ignorando sábados e domingos)
+      const expiresAt = addBusinessDays(new Date(), 3);
 
       if (claim.handoffPin) {
         await prisma.handoffPin.update({
@@ -287,7 +363,7 @@ export class ClaimController {
           userId: claim.claimantId,
           type: NotificationType.CLAIM_REQUEST,
           title: 'Sua solicitação de retirada foi aprovada! 🔐',
-          message: `Sua posse do item "${claim.item.title}" foi aprovada! Use o código PIN ${generatedPinCode} para retirar seu pertence. Guarde este código com segurança.`,
+          message: `Sua posse do item "${claim.item.title}" foi aprovada! Use o código PIN ${generatedPinCode} para retirar seu pertence em até 3 dias úteis (exceto sábados e domingos). Guarde este código com segurança.`,
           referenceId: claim.itemId,
         },
       });
@@ -309,6 +385,15 @@ export class ClaimController {
           message: `Os detalhes informados para o item "${claim.item.title}" não foram validados pelo responsável.`,
           referenceId: claim.itemId,
         },
+      });
+
+      // Notify ADMIN / STAFF_PORTARIA sobre recusa (para eventual contestação)
+      await notifyAdminsAndStaff({
+        type: NotificationType.CLAIM_REQUEST,
+        title: 'Reivindicação recusada',
+        message: `Uma solicitação para o item "${claim.item.title}" foi recusada. Disponível para acompanhamento caso haja contestação.`,
+        referenceId: claim.itemId,
+        excludeUserIds: [userId, claim.claimantId],
       });
     }
 
@@ -361,7 +446,12 @@ export class ClaimController {
       throw new AppError('Solicitação não encontrada.', 404);
     }
 
-    if (claim.item.authorId !== userId && userRole !== 'ADMIN' && userRole !== 'STAFF_PORTARIA') {
+    const isStaffOrAdmin = userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA';
+    if (claim.item.isUnderStaffCustody) {
+      if (!isStaffOrAdmin) {
+        throw new AppError('Este item está sob guarda da Portaria. Apenas a portaria ou administradores podem validar o PIN de retirada.', 403);
+      }
+    } else if (claim.item.authorId !== userId && !isStaffOrAdmin) {
       throw new AppError('Apenas o autor do item ou a portaria pode validar a entrega física por PIN.', 403);
     }
 
@@ -378,7 +468,8 @@ export class ClaimController {
     }
 
     if (claim.handoffPin.expiresAt < new Date()) {
-      throw new AppError('O código PIN de entrega expirou. Solicite a geração de um novo código.', 400, 'EXPIRED_PIN');
+      await expireStaleApprovedClaims(claim.itemId);
+      throw new AppError('O prazo de 3 dias úteis para retirada expirou e este código PIN foi invalidado.', 400, 'EXPIRED_PIN');
     }
 
     if (claim.handoffPin.attempts >= claim.handoffPin.maxAttempts) {
@@ -427,8 +518,8 @@ export class ClaimController {
         },
       });
 
-      // Award 20 Unopoints to author/staff resolving return
-      await gamificationService.addPoints(userId, 20, tx);
+      // Award 20 Unopoints to the item author who found and returned the item (even when handed over via Portaria)
+      await gamificationService.addPoints(claim.item.authorId, 20, tx);
 
       // Award 5 Unopoints to claimant for successful retrieval
       await gamificationService.addPoints(claim.claimantId, 5, tx);
@@ -443,6 +534,15 @@ export class ClaimController {
         message: `A entrega do item "${claim.item.title}" foi confirmada com sucesso no Achei Unochapecó.`,
         referenceId: claim.itemId,
       },
+    });
+
+    // Notify ADMIN / STAFF_PORTARIA sobre devolução concluída por PIN
+    await notifyAdminsAndStaff({
+      type: NotificationType.ITEM_FOUND,
+      title: 'Devolução confirmada por PIN',
+      message: `A entrega física do item "${claim.item.title}" foi validada por PIN e marcada como devolvida.`,
+      referenceId: claim.itemId,
+      excludeUserIds: [userId, claim.claimantId],
     });
 
     res.json({
