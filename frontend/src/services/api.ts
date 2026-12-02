@@ -1,4 +1,4 @@
-import { CampusBlock, Category, Course, FeedResponse, Hint, Item, ItemStatus, UserSummary } from '../types';
+import { CampusBlock, Category, Claim, Course, FeedResponse, Hint, Item, ItemStatus, UserSummary } from '../types';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3333/api/v1';
 
@@ -65,7 +65,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     return await response.json();
   } catch (err: unknown) {
     if (err instanceof ApiError) {
-      if (err.message !== 'Token de autenticação não fornecido.') {
+      if (err.status >= 500) {
         console.error(`[API Fetch Error] ${url}:`, err.message);
       }
       throw err;
@@ -235,6 +235,26 @@ export async function submitClaim(itemId: string, secretDetails: string): Promis
   });
 }
 
+export async function getItemClaims(itemId: string): Promise<Claim[]> {
+  return fetchApi<Claim[]>(`/items/${itemId}/claims`);
+}
+
+export interface ReviewClaimResponse {
+  message: string;
+  claim: Claim;
+  pin?: string;
+}
+
+export async function reviewClaim(
+  claimId: string,
+  status: 'APPROVED' | 'REJECTED'
+): Promise<ReviewClaimResponse> {
+  return fetchApi<ReviewClaimResponse>(`/claims/${claimId}/review`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
 export async function confirmPinDelivery(claimId: string, code: string): Promise<unknown> {
   return fetchApi(`/claims/${claimId}/confirm`, {
     method: 'POST',
@@ -372,6 +392,34 @@ export async function getMyItems(): Promise<Item[]> {
 export async function getMySavedItems(): Promise<Item[]> {
   if (!getAuthToken()) return [];
   return fetchApi<Item[]>('/users/me/saved');
+}
+
+export interface UserNotification {
+  id: string;
+  userId: string;
+  type: string;
+  title: string;
+  message: string;
+  referenceId?: string | null;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResponse {
+  notifications: UserNotification[];
+  unreadCount: number;
+}
+
+export async function getMyNotifications(): Promise<NotificationsResponse> {
+  if (!getAuthToken()) return { notifications: [], unreadCount: 0 };
+  return fetchApi<NotificationsResponse>('/users/me/notifications');
+}
+
+export async function markNotificationsAsRead(id?: string): Promise<{ message: string }> {
+  return fetchApi<{ message: string }>('/users/me/notifications/read', {
+    method: 'PATCH',
+    body: JSON.stringify(id ? { id } : {}),
+  });
 }
 
 // ==========================================

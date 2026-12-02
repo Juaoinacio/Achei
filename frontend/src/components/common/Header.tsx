@@ -4,7 +4,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button, Avatar } from '../ui';
-import { getCurrentUser, logoutUser, getAuthToken } from '../../services/api';
+import {
+  getCurrentUser,
+  logoutUser,
+  getAuthToken,
+  getMyNotifications,
+  markNotificationsAsRead,
+  UserNotification,
+} from '../../services/api';
 import { UserSummary } from '../../types';
 
 interface HeaderProps {
@@ -35,7 +42,47 @@ export const Header: React.FC<HeaderProps> = ({
     }
   }, []);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [searchReadOnly, setSearchReadOnly] = useState(true);
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [loadingNotifs, setLoadingNotifs] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
+
+  async function fetchNotifications() {
+    if (!getAuthToken()) return;
+    setLoadingNotifs(true);
+    try {
+      const data = await getMyNotifications();
+      setNotifications(data.notifications);
+      setUnreadCount(data.unreadCount);
+    } catch {
+      // Silencia erro de rede na barra superior
+    } finally {
+      setLoadingNotifs(false);
+    }
+  }
+
+  useEffect(() => {
+    if (isLogged) {
+      fetchNotifications();
+    }
+  }, [isLogged]);
+
+  useEffect(() => {
+    if (showNotifications && isLogged) {
+      fetchNotifications();
+    }
+  }, [showNotifications, isLogged]);
+
+  async function handleMarkAllRead() {
+    try {
+      await markNotificationsAsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch {
+      // Ignora falha
+    }
+  }
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -79,7 +126,16 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="relative w-full">
             <i className="bx bx-search text-slate-300 text-lg absolute left-3.5 top-2.5"></i>
             <input 
-              type="text" 
+              type="search"
+              name="item-search-query"
+              autoComplete="new-password"
+              autoCorrect="off"
+              spellCheck={false}
+              readOnly={searchReadOnly}
+              onFocus={() => setSearchReadOnly(false)}
+              onBlur={() => setSearchReadOnly(true)}
+              data-lpignore="true"
+              data-form-type="other"
               value={searchTerm}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Buscar por pertence (ex: garrafa, fone), bloco ou local..." 
@@ -112,26 +168,82 @@ export const Header: React.FC<HeaderProps> = ({
                   aria-expanded={showNotifications}
                 >
                   <i className="bx bx-bell text-xl"></i>
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-yellow text-brand-dark text-[10px] font-black flex items-center justify-center shadow-xs">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
                 </button>
 
                 {showNotifications && (
-                  <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-brand-gray overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 text-brand-dark">
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-brand-gray overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150 text-brand-dark">
                     <div className="p-3.5 border-b border-brand-gray flex items-center justify-between bg-slate-50">
                       <div className="flex items-center gap-2">
                         <i className="bx bx-bell text-brand-blue text-base"></i>
                         <span className="font-bold text-xs">Notificações</span>
+                        {unreadCount > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-brand-blue text-white text-[10px] font-bold">
+                            {unreadCount}
+                          </span>
+                        )}
                       </div>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={handleMarkAllRead}
+                          className="text-[11px] font-semibold text-brand-blue hover:underline cursor-pointer"
+                        >
+                          Marcar todas como lidas
+                        </button>
+                      )}
                     </div>
 
-                    <div className="p-6 text-center space-y-2">
-                      <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-xl">
-                        <i className="bx bx-bell-off"></i>
+                    {loadingNotifs && notifications.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                        <i className="bx bx-loader-alt bx-spin text-brand-blue text-base"></i>
+                        <span>Carregando notificações...</span>
                       </div>
-                      <p className="font-bold text-xs text-brand-dark">Você está em dia!</p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed max-w-[220px] mx-auto">
-                        Novas notificações aparecerão aqui quando alguém comentar ou reivindicar um pertence seu.
-                      </p>
-                    </div>
+                    ) : notifications.length === 0 ? (
+                      <div className="p-6 text-center space-y-2">
+                        <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto text-xl">
+                          <i className="bx bx-bell-off"></i>
+                        </div>
+                        <p className="font-bold text-xs text-brand-dark">Você está em dia!</p>
+                        <p className="text-[11px] text-slate-500 leading-relaxed max-w-[220px] mx-auto">
+                          Novas notificações aparecerão aqui quando alguém comentar ou reivindicar um pertence seu.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 custom-scrollbar">
+                        {notifications.map((notif) => (
+                          <div
+                            key={notif.id}
+                            className={`p-3.5 transition-colors ${
+                              notif.isRead ? 'bg-white' : 'bg-blue-50/50'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="font-bold text-xs text-slate-800 leading-snug">
+                                {notif.title}
+                              </p>
+                              {!notif.isRead && (
+                                <span className="w-2 h-2 rounded-full bg-brand-blue shrink-0 mt-1" />
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-600 leading-relaxed mt-1 break-words">
+                              {notif.message}
+                            </p>
+                            <p className="text-[10px] text-slate-400 mt-1.5">
+                              {new Date(notif.createdAt).toLocaleString('pt-BR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

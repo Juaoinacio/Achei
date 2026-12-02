@@ -357,19 +357,6 @@ export const PublishModal: React.FC<PublishModalProps> = ({
                 </p>
                 <p className="text-[10px] text-slate-400 mt-0.5">JPEG, PNG ou WEBP (máx. 5MB)</p>
               </label>
-
-              {/* Opção alternativa: URL direta */}
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] uppercase font-bold text-slate-400 shrink-0">ou URL:</span>
-                <input
-                  type="url"
-                  value={photoUrl}
-                  disabled={submitting}
-                  onChange={(e) => setPhotoUrl(e.target.value)}
-                  placeholder="https://... (URL da foto externa)"
-                  className="flex-1 px-3 py-1.5 bg-slate-50 border border-brand-gray rounded-lg text-xs text-brand-dark placeholder-slate-400 focus:bg-white focus:border-brand-blue outline-none min-h-[36px]"
-                />
-              </div>
             </div>
           )}
         </div>

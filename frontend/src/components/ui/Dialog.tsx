@@ -63,7 +63,7 @@ export const Dialog: React.FC<DialogProps> = ({
     <AnimatePresence>
       {isOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end lg:items-center justify-center p-0 lg:p-4 overflow-x-hidden overflow-y-auto"
+          className="fixed inset-0 z-[60] flex items-end lg:items-center justify-center p-0 lg:p-4 overflow-x-hidden overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="dialog-title"

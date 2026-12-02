@@ -72,8 +72,11 @@ export interface Claim {
   status: ClaimStatus;
   secretDetails?: string | null;
   securityCode?: string | null;
+  confirmedAt?: string | null;
   handoffPin?: HandoffPin | null;
+  claimant?: UserSummary;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Item {
@@ -99,6 +102,8 @@ export interface Item {
   author: UserSummary;
   activeClaimId?: string | null;
   activeClaimStatus?: 'PENDING' | 'APPROVED' | null;
+  myClaimStatus?: ClaimStatus | null;
+  hasApprovedClaim?: boolean;
   thumbnailUrl?: string | null;
   imageUrl?: string | null;
   hints?: Hint[];

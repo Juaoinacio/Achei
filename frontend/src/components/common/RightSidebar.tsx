@@ -15,7 +15,11 @@ interface GuardianUser {
   reputationScore?: number;
 }
 
-export const RightSidebar: React.FC = () => {
+interface RightSidebarProps {
+  refreshKey?: number;
+}
+
+export const RightSidebar: React.FC<RightSidebarProps> = ({ refreshKey = 0 }) => {
   const [guardians, setGuardians] = useState<GuardianUser[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -47,7 +51,7 @@ export const RightSidebar: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [refreshKey]);
 
   return (
     <aside className="desktop-sidebar hidden xl:block xl:col-span-3 sticky top-[80px] space-y-5 self-start max-h-[calc(100vh-6rem)] overflow-y-auto custom-scrollbar">
