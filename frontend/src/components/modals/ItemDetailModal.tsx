@@ -556,7 +556,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             )}
 
             {/* Seção de Reivindicações Recebidas (Sanfona fechada por padrão) */}
-            {canManageClaims && !isLost && (loadingClaims || claims.some((c) => c.status !== 'REJECTED')) && (() => {
+            {canManageClaims && !isLost && claims.some((c) => c.status !== 'REJECTED') && (() => {
               const activeClaimsList = claims.filter((c) => c.status !== 'REJECTED');
               const approvedOrConfirmedClaim = activeClaimsList.find(
                 (c) => c.status === 'APPROVED' || c.status === 'CONFIRMED'
