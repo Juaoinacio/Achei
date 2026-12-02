@@ -39,6 +39,7 @@ export interface UserSummary {
   bannerUrl?: string | null;
   academicCourse?: string | null;
   academicPeriod?: number | null;
+  workLocation?: string | null;
   role?: UserRole;
   reputationScore?: number;
   isVerified?: boolean;

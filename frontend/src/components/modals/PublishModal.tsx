@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { CampusBlock, Category, ItemType } from '../../types';
-import { createItem, uploadImageToCloudinary } from '../../services/api';
+import { createItem, uploadImageToCloudinary, getCurrentUser } from '../../services/api';
 import { Dialog, Button, Input, Textarea, Badge } from '../ui';
 
 interface PublishModalProps {
@@ -23,7 +23,10 @@ export const PublishModal: React.FC<PublishModalProps> = ({
   blocks,
   categories,
 }) => {
-  const [type, setType] = useState<ItemType>('LOST');
+  const currentUser = getCurrentUser();
+  const isStaffOrAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'STAFF_PORTARIA';
+
+  const [type, setType] = useState<ItemType>(isStaffOrAdmin ? 'FOUND' : 'LOST');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState(categories[0]?.id || '');
@@ -33,8 +36,10 @@ export const PublishModal: React.FC<PublishModalProps> = ({
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [hasReward, setHasReward] = useState(false);
-  const [isUnderStaffCustody, setIsUnderStaffCustody] = useState(false);
-  const [custodyLocation, setCustodyLocation] = useState('Portaria Central');
+  const [isUnderStaffCustody, setIsUnderStaffCustody] = useState(isStaffOrAdmin);
+  const [custodyLocation, setCustodyLocation] = useState(
+    currentUser?.workLocation || 'Portaria Central'
+  );
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -99,6 +104,21 @@ export const PublishModal: React.FC<PublishModalProps> = ({
         }
         if ((!blockId || !blocks.some((b) => b.id === blockId)) && blocks.length > 0) {
           setBlockId(blocks[0].id);
+        }
+        const user = getCurrentUser();
+        const staff = user?.role === 'ADMIN' || user?.role === 'STAFF_PORTARIA';
+        if (staff) {
+          setType('FOUND');
+          setIsUnderStaffCustody(true);
+          const matchedBlock = user?.workLocation
+            ? blocks.find((b) => b.name.toLowerCase() === user.workLocation!.toLowerCase())
+            : undefined;
+          if (matchedBlock) {
+            setBlockId(matchedBlock.id);
+            setCustodyLocation(`Portaria - ${matchedBlock.name}`);
+          } else {
+            setCustodyLocation(user?.workLocation || 'Portaria Central');
+          }
         }
         setErrorMsg('');
       }, 0);
@@ -212,38 +232,50 @@ export const PublishModal: React.FC<PublishModalProps> = ({
           </div>
         )}
 
-        {/* Tipo: Perdido ou Achado */}
-        <div className="space-y-1.5">
-          <label className="block text-xs font-bold text-brand-dark">O que aconteceu?</label>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => setType('LOST')}
-              className={`py-2.5 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
-                type === 'LOST'
-                  ? 'border-amber-500 bg-amber-50 text-amber-800'
-                  : 'border-brand-gray bg-white text-slate-600 hover:border-slate-300'
-              } disabled:opacity-50`}
-            >
-              <i className="bx bx-search-alt text-base"></i>
-              <span>Eu Perdi (Perdido)</span>
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => setType('FOUND')}
-              className={`py-2.5 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
-                type === 'FOUND'
-                  ? 'border-brand-blue bg-blue-50 text-brand-blue'
-                  : 'border-brand-gray bg-white text-slate-600 hover:border-slate-300'
-              } disabled:opacity-50`}
-            >
-              <i className="bx bx-check-circle text-base"></i>
-              <span>Eu Achei (Achado)</span>
-            </button>
+        {/* Tipo: Perdido ou Achado (Admin/Portaria cadastra somente Achado) */}
+        {isStaffOrAdmin ? (
+          <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 flex items-center gap-2.5 text-xs text-brand-blue">
+            <i className="bx bx-check-shield text-lg shrink-0"></i>
+            <div>
+              <span className="font-bold block">Registro da Portaria — Item Achado</span>
+              <span className="text-[11px] text-slate-600">
+                Itens cadastrados por contas da portaria ou administração entram automaticamente como encontrados e sob custódia.
+              </span>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-brand-dark">O que aconteceu?</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setType('LOST')}
+                className={`py-2.5 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
+                  type === 'LOST'
+                    ? 'border-amber-500 bg-amber-50 text-amber-800'
+                    : 'border-brand-gray bg-white text-slate-600 hover:border-slate-300'
+                } disabled:opacity-50`}
+              >
+                <i className="bx bx-search-alt text-base"></i>
+                <span>Eu Perdi (Perdido)</span>
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setType('FOUND')}
+                className={`py-2.5 px-3 rounded-xl border-2 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[44px] ${
+                  type === 'FOUND'
+                    ? 'border-brand-blue bg-blue-50 text-brand-blue'
+                    : 'border-brand-gray bg-white text-slate-600 hover:border-slate-300'
+                } disabled:opacity-50`}
+              >
+                <i className="bx bx-check-circle text-base"></i>
+                <span>Eu Achei (Achado)</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Título do Item */}
         <Input
@@ -382,21 +414,27 @@ export const PublishModal: React.FC<PublishModalProps> = ({
 
         {type === 'FOUND' && (
           <div className="space-y-2 p-3 rounded-xl bg-blue-50/60 border border-blue-200">
-            <label className="flex items-center gap-2.5 cursor-pointer">
+            <label className={`flex items-center gap-2.5 ${isStaffOrAdmin ? 'cursor-default' : 'cursor-pointer'}`}>
               <input
                 type="checkbox"
-                checked={isUnderStaffCustody}
-                disabled={submitting}
-                onChange={(e) => setIsUnderStaffCustody(e.target.checked)}
-                className="rounded border-slate-300 text-brand-blue focus:ring-brand-blue"
+                checked={isStaffOrAdmin ? true : isUnderStaffCustody}
+                disabled={submitting || isStaffOrAdmin}
+                onChange={(e) => {
+                  if (!isStaffOrAdmin) setIsUnderStaffCustody(e.target.checked);
+                }}
+                className="rounded border-slate-300 text-brand-blue focus:ring-brand-blue disabled:opacity-70"
               />
               <div className="text-xs">
                 <span className="font-bold text-brand-blue">Entregue na Portaria / Central de Achados</span>
-                <p className="text-[11px] text-slate-600">O proprietário poderá resgatar presencialmente com o PIN de segurança.</p>
+                <p className="text-[11px] text-slate-600">
+                  {isStaffOrAdmin
+                    ? 'Preenchido automaticamente com seu ponto de atendimento configurado no perfil.'
+                    : 'O proprietário poderá resgatar presencialmente com o PIN de segurança.'}
+                </p>
               </div>
             </label>
 
-            {isUnderStaffCustody && (
+            {(isStaffOrAdmin || isUnderStaffCustody) && (
               <Input
                 label="Local da Custódia"
                 value={custodyLocation}

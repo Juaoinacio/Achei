@@ -8,6 +8,7 @@ import {
   getMyProfile,
   getMyItems,
   getMySavedItems,
+  getFeedItems,
   updateMyProfile,
   getCampusBlocks,
   getCategories,
@@ -21,6 +22,7 @@ import { MobileBottomNav } from '../../components/common/MobileBottomNav';
 import { Card, Badge, Button, Avatar, Dialog, Input, CourseCombobox } from '../../components/ui';
 import { EditItemModal } from '../../components/modals/EditItemModal';
 import { ItemDetailModal } from '../../components/modals/ItemDetailModal';
+import { HandoffPinModal } from '../../components/modals/HandoffPinModal';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -28,19 +30,22 @@ const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 export default function ProfilePage() {
   const router = useRouter();
   const [user, setUser] = useState<UserSummary | null>(null);
-  const [activeTab, setActiveTab] = useState<'my-items' | 'saved' | 'returned'>('my-items');
+  const [activeTab, setActiveTab] = useState<'my-items' | 'saved' | 'returned' | 'custody'>('my-items');
   const [myItems, setMyItems] = useState<Item[]>([]);
   const [savedItems, setSavedItems] = useState<Item[]>([]);
+  const [custodyItems, setCustodyItems] = useState<Item[]>([]);
   const [campusBlocks, setCampusBlocks] = useState<CampusBlock[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Modais de Pertence (Detalhes e Edição)
+  // Modais de Pertence (Detalhes, Edição e PIN)
   const [selectedDetailItem, setSelectedDetailItem] = useState<Item | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [selectedEditItem, setSelectedEditItem] = useState<Item | null>(null);
   const [isEditItemModalOpen, setIsEditItemModalOpen] = useState(false);
+  const [selectedPinItem, setSelectedPinItem] = useState<Item | null>(null);
+  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
   const [autoFocusComment, setAutoFocusComment] = useState(false);
 
   // Notificação toast para ações diretas
@@ -51,6 +56,7 @@ export default function ProfilePage() {
   const [editName, setEditName] = useState('');
   const [editCourse, setEditCourse] = useState('');
   const [editPeriod, setEditPeriod] = useState<number | ''>('');
+  const [editWorkLocation, setEditWorkLocation] = useState('');
   const [editAvatarUrl, setEditAvatarUrl] = useState('');
   const [editBanerUrl, setEditBanerUrl] = useState('');
   const [editBlockIds, setEditBlockIds] = useState<string[]>([]);
@@ -105,6 +111,12 @@ export default function ProfilePage() {
             localStorage.setItem('achei_user', JSON.stringify(activeUser));
           }
           syncEditState(activeUser);
+
+          if (activeUser.role === 'ADMIN' || activeUser.role === 'STAFF_PORTARIA') {
+            setActiveTab('custody');
+            const custodyRes = await getFeedItems({ isCustody: true, status: 'ALL', limit: 100 }).catch(() => null);
+            setCustodyItems(custodyRes?.data || []);
+          }
         }
         setCampusBlocks(blocksData || []);
         setCategories(catsData || []);
@@ -129,6 +141,11 @@ export default function ProfilePage() {
       ]);
       setMyItems(itemsData || []);
       setSavedItems(savedData || []);
+      const targetUser = profile || user;
+      if (targetUser && (targetUser.role === 'ADMIN' || targetUser.role === 'STAFF_PORTARIA')) {
+        const custodyRes = await getFeedItems({ isCustody: true, status: 'ALL', limit: 100 }).catch(() => null);
+        setCustodyItems(custodyRes?.data || []);
+      }
       if (profile) {
         const banner = profile.banerUrl || profile.bannerUrl || null;
         profile.banerUrl = banner;
@@ -148,6 +165,7 @@ export default function ProfilePage() {
     setEditName(targetUser.name || '');
     setEditCourse(targetUser.academicCourse || '');
     setEditPeriod(targetUser.academicPeriod ?? '');
+    setEditWorkLocation(targetUser.workLocation || '');
     setEditAvatarUrl(targetUser.avatarUrl || '');
     setEditBanerUrl(banner);
     setEditBlockIds(targetUser.frequentedBlocks ? targetUser.frequentedBlocks.map((b: { id: string }) => b.id) : []);
@@ -342,7 +360,8 @@ export default function ProfilePage() {
       const updated = await updateMyProfile({
         name: editName.trim(),
         academicCourse: editCourse.trim() ? editCourse.trim() : null,
-        academicPeriod: editPeriod ? Number(editPeriod) : null,
+        academicPeriod: isStaffOrAdmin ? null : (editPeriod ? Number(editPeriod) : null),
+        ...(isStaffOrAdmin ? { workLocation: editWorkLocation.trim() || null } : {}),
         avatarUrl: editAvatarUrl.trim() ? editAvatarUrl.trim() : null,
         banerUrl: bannerVal,
         bannerUrl: bannerVal,
@@ -371,13 +390,30 @@ export default function ProfilePage() {
   }
 
   // Filtragem de Itens por Aba
+  const isStaffOrAdmin = user?.role === 'ADMIN' || user?.role === 'STAFF_PORTARIA';
+  const activeCustodyItems = custodyItems.filter((i) => i.status !== 'RETURNED');
+  const awaitingPickupCount = activeCustodyItems.filter(
+    (i) => i.hasApprovedClaim || i.activeClaimStatus === 'APPROVED'
+  ).length;
+  const allReturnedForStaff = Array.from(
+    new Map(
+      [...custodyItems, ...myItems]
+        .filter((i) => i.status === 'RETURNED')
+        .map((i) => [i.id, i])
+    ).values()
+  );
+
   let displayedItems: Item[] = [];
-  if (activeTab === 'my-items') {
+  if (activeTab === 'custody') {
+    displayedItems = activeCustodyItems;
+  } else if (activeTab === 'my-items') {
     displayedItems = myItems;
   } else if (activeTab === 'saved') {
     displayedItems = savedItems;
   } else if (activeTab === 'returned') {
-    displayedItems = myItems.filter((i) => i.status === 'RETURNED');
+    displayedItems = isStaffOrAdmin
+      ? allReturnedForStaff
+      : myItems.filter((i) => i.status === 'RETURNED');
   }
 
   if (searchTerm.trim()) {
@@ -388,7 +424,9 @@ export default function ProfilePage() {
     );
   }
 
-  const returnedCount = myItems.filter((i) => i.status === 'RETURNED').length;
+  const returnedCount = isStaffOrAdmin
+    ? allReturnedForStaff.length
+    : myItems.filter((i) => i.status === 'RETURNED').length;
 
   return (
     <div className="bg-brand-bg text-brand-dark font-sans min-h-screen pb-24 selection:bg-brand-yellow selection:text-brand-dark">
@@ -539,7 +577,11 @@ export default function ProfilePage() {
                 <h1 className="text-xl sm:text-2xl font-extrabold text-brand-dark">
                   {user?.name || 'Estudante Unochapecó'}
                 </h1>
-                {user?.isVerified ? (
+                {user?.role === 'ADMIN' ? (
+                  <Badge variant="portaria">ADMINISTRADOR</Badge>
+                ) : user?.role === 'STAFF_PORTARIA' ? (
+                  <Badge variant="portaria">PORTARIA</Badge>
+                ) : user?.isVerified ? (
                   <Badge variant="yellow">VERIFICADO</Badge>
                 ) : (
                   <Badge variant="blue">ESTUDANTE</Badge>
@@ -547,9 +589,21 @@ export default function ProfilePage() {
               </div>
 
               <p className="text-xs sm:text-sm font-semibold text-brand-blue">
-                {user?.academicCourse || 'Graduação'}
-                {user?.academicPeriod ? ` • ${user.academicPeriod}º Período` : ''}
-                {' '}• Estudante Ativo
+                {user?.role === 'ADMIN' ? (
+                  <>
+                    {user?.academicCourse || 'DTI - Tecnologia da Informação'} • Administrador do Sistema
+                  </>
+                ) : user?.role === 'STAFF_PORTARIA' ? (
+                  <>
+                    {user?.academicCourse || 'Central de Achados'} • Equipe da Portaria
+                  </>
+                ) : (
+                  <>
+                    {user?.academicCourse || 'Graduação'}
+                    {user?.academicPeriod ? ` • ${user.academicPeriod}º Período` : ''}
+                    {' '}• Estudante Ativo
+                  </>
+                )}
               </p>
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 pt-0.5">
@@ -557,6 +611,15 @@ export default function ProfilePage() {
                   <i className="bx bx-buildings text-brand-lilac"></i>
                   <span>Campus Chapecó</span>
                 </span>
+                {isStaffOrAdmin && user?.workLocation && (
+                  <>
+                    <span>•</span>
+                    <span className="inline-flex items-center gap-1 font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-md text-[11px]">
+                      <i className="bx bx-map-pin text-xs"></i>
+                      <span>Ponto: {user.workLocation}</span>
+                    </span>
+                  </>
+                )}
                 {user?.email && (
                   <>
                     <span>•</span>
@@ -586,40 +649,76 @@ export default function ProfilePage() {
               )}
             </div>
 
-            {/* Indicadores de Impacto Comunitário */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-brand-gray">
-              <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Publicações</p>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-2xl font-extrabold text-brand-dark">{myItems.length}</span>
-                  <span className="text-xs text-slate-400 font-medium">itens</span>
+            {/* Indicadores Reais (Admin/Portaria vs Estudante) */}
+            {isStaffOrAdmin ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-brand-gray">
+                <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Na Portaria</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-2xl font-extrabold text-brand-blue">{activeCustodyItems.length}</span>
+                    <span className="text-xs text-slate-400 font-medium">sob guarda</span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Devolvidos</p>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-2xl font-extrabold text-brand-blue">{returnedCount}</span>
-                  <span className="text-xs text-slate-400 font-medium">resolvidos</span>
+                <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Aguardando PIN</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-2xl font-extrabold text-purple-700">{awaitingPickupCount}</span>
+                    <span className="text-xs text-slate-400 font-medium">aprovados</span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Itens Salvos</p>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-2xl font-extrabold text-brand-lilac">{savedItems.length}</span>
-                  <span className="text-xs text-slate-400 font-medium">favoritos</span>
+                <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Devolvidos</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-2xl font-extrabold text-brand-dark">{returnedCount}</span>
+                    <span className="text-xs text-slate-400 font-medium">resolvidos</span>
+                  </div>
                 </div>
-              </div>
 
-              <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Unopoints</p>
-                <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-2xl font-extrabold text-amber-900">{user?.reputationScore ?? 0}</span>
-                  <span className="text-xs text-slate-400 font-medium">pts</span>
+                <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Minhas Publicações</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-2xl font-extrabold text-brand-dark">{myItems.length}</span>
+                    <span className="text-xs text-slate-400 font-medium">itens</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-brand-gray">
+                <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Publicações</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-2xl font-extrabold text-brand-dark">{myItems.length}</span>
+                    <span className="text-xs text-slate-400 font-medium">itens</span>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Devolvidos</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-2xl font-extrabold text-brand-blue">{returnedCount}</span>
+                    <span className="text-xs text-slate-400 font-medium">resolvidos</span>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Itens Salvos</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-2xl font-extrabold text-brand-lilac">{savedItems.length}</span>
+                    <span className="text-xs text-slate-400 font-medium">favoritos</span>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 border border-brand-gray">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Unopoints</p>
+                  <div className="flex items-baseline gap-1 mt-1">
+                    <span className="text-2xl font-extrabold text-amber-900">{user?.reputationScore ?? 0}</span>
+                    <span className="text-xs text-slate-400 font-medium">pts</span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -641,35 +740,57 @@ export default function ProfilePage() {
                 </div>
                 <div className="flex items-start gap-2">
                   <i className="bx bx-check text-brand-blue text-base mt-0.5"></i>
-                  <span>Vínculo acadêmico ativo na Unochapecó.</span>
+                  <span>
+                    {isStaffOrAdmin
+                      ? 'Gestão de itens sob custódia da Portaria Central.'
+                      : 'Vínculo acadêmico ativo na Unochapecó.'}
+                  </span>
                 </div>
                 <div className="flex items-start gap-2">
                   <i className="bx bx-check text-brand-blue text-base mt-0.5"></i>
-                  <span>Código de segurança com validação presencial por PIN.</span>
+                  <span>
+                    {isStaffOrAdmin
+                      ? 'Aprovação de reivindicações e validação presencial por PIN.'
+                      : 'Código de segurança com validação presencial por PIN.'}
+                  </span>
                 </div>
               </div>
             </Card>
 
-            <Card className="space-y-3">
-              <div className="flex items-center justify-between border-b border-brand-gray pb-2">
-                <h3 className="font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                  <i className="bx bx-trophy text-brand-yellow text-sm"></i>
-                  Status no Ranking
-                </h3>
-                <Link href="/rank" className="text-[11px] text-brand-blue font-semibold hover:underline">
-                  Ver Leaderboard
-                </Link>
-              </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Você acumulou <strong>{user?.reputationScore ?? 0} Unopoints</strong> este semestre e está elegível a insígnias de guardião da comunidade.
-              </p>
-            </Card>
+            {!isStaffOrAdmin && (
+              <Card className="space-y-3">
+                <div className="flex items-center justify-between border-b border-brand-gray pb-2">
+                  <h3 className="font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <i className="bx bx-trophy text-brand-yellow text-sm"></i>
+                    Status no Ranking
+                  </h3>
+                  <Link href="/rank" className="text-[11px] text-brand-blue font-semibold hover:underline">
+                    Ver Leaderboard
+                  </Link>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Você acumulou <strong>{user?.reputationScore ?? 0} Unopoints</strong> este semestre e está elegível a insígnias de guardião da comunidade.
+                </p>
+              </Card>
+            )}
           </aside>
 
-          {/* Coluna Direita: Abas e Feed de Itens Pessoais */}
+          {/* Coluna Direita: Abas e Feed de Itens */}
           <section className="col-span-1 lg:col-span-8 space-y-4">
             {/* Abas de Navegação */}
             <div className="flex items-center gap-1 bg-white border border-brand-gray rounded-custom p-1.5 shadow-xs overflow-x-auto no-scrollbar">
+              {isStaffOrAdmin && (
+                <button
+                  onClick={() => setActiveTab('custody')}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'custody'
+                      ? 'bg-brand-blue text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Na Portaria ({activeCustodyItems.length})
+                </button>
+              )}
               <button
                 onClick={() => setActiveTab('my-items')}
                 className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
@@ -680,16 +801,18 @@ export default function ProfilePage() {
               >
                 Minhas Publicações ({myItems.length})
               </button>
-              <button
-                onClick={() => setActiveTab('saved')}
-                className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === 'saved'
-                    ? 'bg-brand-blue text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                Itens Salvos ({savedItems.length})
-              </button>
+              {!isStaffOrAdmin && (
+                <button
+                  onClick={() => setActiveTab('saved')}
+                  className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'saved'
+                      ? 'bg-brand-blue text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  Itens Salvos ({savedItems.length})
+                </button>
+              )}
               <button
                 onClick={() => setActiveTab('returned')}
                 className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
@@ -721,9 +844,10 @@ export default function ProfilePage() {
                 </div>
                 <h3 className="font-bold text-sm text-brand-dark">Nenhum item nesta aba</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  {activeTab === 'custody' && 'Nenhum item ativo sob guarda da Portaria no momento.'}
                   {activeTab === 'my-items' && 'Você ainda não publicou nenhum pertence perdido ou achado.'}
                   {activeTab === 'saved' && 'Você ainda não salvou nenhum pertence nos favoritos.'}
-                  {activeTab === 'returned' && 'Nenhum dos seus itens foi marcado como devolvido ainda.'}
+                  {activeTab === 'returned' && 'Nenhum item foi marcado como devolvido ainda.'}
                 </p>
                 <Link href="/">
                   <Button variant="primary" size="sm" leftIcon="bx-home">
@@ -752,7 +876,10 @@ export default function ProfilePage() {
                   setAutoFocusComment(true);
                   setIsDetailModalOpen(true);
                 }}
-                onOpenPinModal={() => {}}
+                onOpenPinModal={(it) => {
+                  setSelectedPinItem(it);
+                  setIsPinModalOpen(true);
+                }}
               />
             ))}
           </section>
@@ -933,30 +1060,63 @@ export default function ProfilePage() {
               required
             />
 
-            <CourseCombobox
-              label="Curso de Graduação"
-              value={editCourse}
-              onChange={setEditCourse}
-            />
+            {isStaffOrAdmin ? (
+              <>
+                <Input
+                  label="Setor / Departamento"
+                  value={editCourse}
+                  onChange={(e) => setEditCourse(e.target.value)}
+                  placeholder="Ex: DTI - Tecnologia da Informação, Portaria Central..."
+                />
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Bloco / Ponto de Atendimento
+                  </label>
+                  <select
+                    value={editWorkLocation}
+                    onChange={(e) => setEditWorkLocation(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-brand-gray bg-white text-sm text-brand-dark focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
+                  >
+                    <option value="">Selecione um bloco cadastrado...</option>
+                    {campusBlocks.map((blk) => (
+                      <option key={blk.id} value={blk.name}>
+                        {blk.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <p className="text-[11px] text-slate-400 -mt-2">
+                  Este bloco será selecionado automaticamente como local e ponto de guarda ao cadastrar itens achados.
+                </p>
+              </>
+            ) : (
+              <>
+                <CourseCombobox
+                  label="Curso de Graduação"
+                  value={editCourse}
+                  onChange={setEditCourse}
+                />
 
-            {/* Período / Semestre */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                Período / Semestre Atual
-              </label>
-              <select
-                value={editPeriod}
-                onChange={(e) => setEditPeriod(e.target.value ? Number(e.target.value) : '')}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-brand-gray bg-white text-sm text-brand-dark focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
-              >
-                <option value="">Não informado</option>
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((p) => (
-                  <option key={p} value={p}>
-                    {p}º Período / Semestre
-                  </option>
-                ))}
-              </select>
-            </div>
+                {/* Período / Semestre */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Período / Semestre Atual
+                  </label>
+                  <select
+                    value={editPeriod}
+                    onChange={(e) => setEditPeriod(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-brand-gray bg-white text-sm text-brand-dark focus:outline-none focus:ring-2 focus:ring-brand-blue/20 focus:border-brand-blue transition-all"
+                  >
+                    <option value="">Não informado</option>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((p) => (
+                      <option key={p} value={p}>
+                        {p}º Período / Semestre
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
             {/* Blocos Mais Frequentados */}
             <div>
@@ -1015,8 +1175,27 @@ export default function ProfilePage() {
           setIsEditItemModalOpen(true);
         }}
         onOpenClaimModal={() => {}}
-        onOpenPinModal={() => {}}
+        onOpenPinModal={(it) => {
+          setSelectedPinItem(it);
+          setIsPinModalOpen(true);
+        }}
         autoFocusComment={autoFocusComment}
+      />
+
+      <HandoffPinModal
+        isOpen={isPinModalOpen}
+        onClose={() => {
+          setIsPinModalOpen(false);
+          setSelectedPinItem(null);
+        }}
+        onSuccess={() => {
+          reloadItems();
+          if (isDetailModalOpen) {
+            setIsDetailModalOpen(false);
+            setSelectedDetailItem(null);
+          }
+        }}
+        item={selectedPinItem}
       />
 
       <EditItemModal

@@ -365,6 +365,7 @@ export interface UpdateProfileDto {
   name?: string;
   academicCourse?: string | null;
   academicPeriod?: number | null;
+  workLocation?: string | null;
   avatarUrl?: string | null;
   banerUrl?: string | null;
   bannerUrl?: string | null;
