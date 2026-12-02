@@ -10,6 +10,7 @@ import {
   getCurrentUser,
 } from '../../services/api';
 import { Avatar, Badge, Button, Toast } from '../ui';
+import { lockBodyScroll, unlockBodyScroll } from '../../utils/bodyScrollLock';
 
 interface CommentsModalProps {
   isOpen: boolean;
@@ -56,17 +57,14 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   const isAuthor = currentUser && item && currentUser.id === item.authorId;
 
   useEffect(() => {
+    if (!isOpen) return;
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
     }
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    } else {
-      document.body.style.overflow = '';
-    }
+    lockBodyScroll();
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = '';
+      unlockBodyScroll();
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);

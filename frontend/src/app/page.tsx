@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { CampusBlock, Category, Item, UserSummary } from '../types';
 import { getCampusBlocks, getCategories, getFeedItems, getAuthToken, getCurrentUser, clearAuthSession } from '../services/api';
 import { Header } from '../components/common/Header';
@@ -17,6 +17,7 @@ import { HandoffPinModal } from '../components/modals/HandoffPinModal';
 import { CommentsModal } from '../components/modals/CommentsModal';
 import { EditItemModal } from '../components/modals/EditItemModal';
 import { ItemDetailModal } from '../components/modals/ItemDetailModal';
+import { lockBodyScroll, unlockBodyScroll } from '../utils/bodyScrollLock';
 
 export default function HomePage() {
   const router = useRouter();
@@ -44,6 +45,21 @@ export default function HomePage() {
 
   // Filtros Ativos (suporte a múltiplos blocos e múltiplas categorias)
   const [searchTerm, setSearchTerm] = useState('');
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+
+  // Bloqueia o scroll do fundo enquanto o Bottom Sheet de Filtros mobile estiver aberto
+  useEffect(() => {
+    if (!isMobileFiltersOpen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setIsMobileFiltersOpen(false);
+    }
+    lockBodyScroll();
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      unlockBodyScroll();
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMobileFiltersOpen]);
   const [selectedBlockIds, setSelectedBlockIds] = useState<string[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'LOST' | 'FOUND'>('ALL');
@@ -219,63 +235,7 @@ export default function HomePage() {
         userAvatar={currentUser?.avatarUrl || undefined}
       />
 
-      {/* 2. Busca Mobile Única (< 768px — sem duplicação no desktop) */}
-      <div className="md:hidden bg-white border-b border-brand-gray px-4 py-2.5">
-        <div className="relative w-full">
-          <i className="bx bx-search text-slate-400 text-lg absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-          <input
-            id="mobile-feed-search"
-            type="search"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar pertence, bloco ou local..."
-            aria-label="Buscar pertences no feed"
-            className="w-full min-h-[44px] pl-10 pr-10 py-2 bg-slate-50 border border-brand-gray rounded-xl text-sm text-brand-dark placeholder:text-slate-400 focus:bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 focus:outline-none transition-all"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => setSearchTerm('')}
-              aria-label="Limpar busca"
-              className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-400 hover:text-brand-dark cursor-pointer"
-            >
-              <i className="bx bx-x text-lg"></i>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* 2b. Carrossel Horizontal de Blocos no Mobile */}
-      <div className="lg:hidden bg-white border-b border-brand-gray px-4 py-2 overflow-x-auto no-scrollbar flex items-center gap-2 shadow-xs">
-        <button
-          onClick={() => setSelectedBlockIds([])}
-          className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer min-h-[44px] min-w-[44px] ${
-            selectedBlockIds.length === 0
-              ? 'bg-brand-blue text-white shadow-xs'
-              : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-brand-gray'
-          }`}
-        >
-          Todos os Blocos
-        </button>
-        {blocks.map((block) => {
-          const isSelected = selectedBlockIds.includes(block.id);
-          return (
-            <button
-              key={block.id}
-              onClick={() => handleToggleBlock(block.id)}
-              className={`shrink-0 px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors cursor-pointer min-h-[44px] min-w-[44px] ${
-                isSelected
-                  ? 'bg-brand-blue text-white border-brand-blue font-bold shadow-xs'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-brand-gray'
-              }`}
-            >
-              {block.name}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 3. Container Principal com Grid de 3 Colunas */}
+      {/* 2. Container Principal com Grid de 3 Colunas */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           
@@ -341,6 +301,62 @@ export default function HomePage() {
                 </button>
               </div>
             </div>
+
+            {/* Chips dos filtros e busca ativos no celular (exibidos apenas quando há filtro ativo) */}
+            {(searchTerm.trim() || selectedBlockIds.length > 0 || selectedCategoryIds.length > 0) && (
+              <div className="lg:hidden flex flex-wrap items-center gap-1.5">
+                {searchTerm.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold cursor-pointer"
+                  >
+                    <i className="bx bx-search text-xs"></i>
+                    <span className="max-w-[140px] truncate">&quot;{searchTerm.trim()}&quot;</span>
+                    <i className="bx bx-x text-xs"></i>
+                  </button>
+                )}
+                {blocks
+                  .filter((b) => selectedBlockIds.includes(b.id))
+                  .map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => handleToggleBlock(b.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-blueLight text-brand-blue border border-brand-blue/20 text-[11px] font-semibold cursor-pointer"
+                    >
+                      <i className="bx bx-buildings text-xs"></i>
+                      <span>{b.name}</span>
+                      <i className="bx bx-x text-xs"></i>
+                    </button>
+                  ))}
+                {categories
+                  .filter((c) => selectedCategoryIds.includes(c.id))
+                  .map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => handleToggleCategory(c.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-semibold cursor-pointer"
+                    >
+                      <i className={`bx ${c.iconName || 'bx-tag'} text-xs`}></i>
+                      <span>{c.name}</span>
+                      <i className="bx bx-x text-xs"></i>
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setSelectedBlockIds([]);
+                    setSelectedCategoryIds([]);
+                  }}
+                  className="text-[11px] font-bold text-brand-blue hover:underline ml-1 cursor-pointer"
+                >
+                  Limpar
+                </button>
+              </div>
+            )}
 
             {/* Mensagem de Erro */}
             {error && (
@@ -468,9 +484,218 @@ export default function HomePage() {
         </div>
       </main>
 
-      {/* 4. Navegação Inferior Mobile */}
+      {/* 4. Bottom Sheet Mobile de Filtros (Blocos + Categorias) */}
+      <AnimatePresence>
+        {isMobileFiltersOpen && (
+          <div
+            className="lg:hidden fixed inset-0 z-[60] flex items-end justify-center"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Filtros do feed"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 bg-brand-dark/70 backdrop-blur-xs"
+              onClick={() => setIsMobileFiltersOpen(false)}
+            />
+
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 32, stiffness: 340 }}
+              drag="y"
+              dragConstraints={{ top: 0, bottom: 0 }}
+              dragElastic={{ top: 0, bottom: 0.4 }}
+              onDragEnd={(_e, info) => {
+                if (info.offset.y > 100 || info.velocity.y > 500) {
+                  setIsMobileFiltersOpen(false);
+                }
+              }}
+              className="relative bg-white rounded-t-3xl w-full shadow-2xl z-10 flex flex-col max-h-[82dvh] overflow-hidden"
+            >
+              {/* Alça superior */}
+              <div className="pt-2.5 pb-1 flex justify-center bg-slate-50 shrink-0">
+                <div className="w-10 h-1.5 rounded-full bg-slate-300" />
+              </div>
+
+              {/* Cabeçalho */}
+              <div className="px-4 py-3 border-b border-brand-gray bg-slate-50 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2">
+                  <i className="bx bx-search-alt text-brand-blue text-lg"></i>
+                  <h3 className="font-extrabold text-sm text-brand-dark">Buscar e Filtrar</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileFiltersOpen(false)}
+                  className="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-brand-dark flex items-center justify-center cursor-pointer"
+                  aria-label="Fechar busca e filtros"
+                >
+                  <i className="bx bx-x text-xl"></i>
+                </button>
+              </div>
+
+              {/* Conteúdo Rolável: Busca + Blocos + Categorias */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-5 custom-scrollbar">
+                {/* Seção 0: Campo de Pesquisa */}
+                <div className="space-y-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <i className="bx bx-search text-brand-blue text-sm"></i>
+                    Pesquisar Pertence
+                  </span>
+                  <div className="relative">
+                    <i className="bx bx-search text-slate-400 text-lg absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    <input
+                      id="mobile-sheet-search"
+                      type="text"
+                      autoComplete="off"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Ex: garrafa, fone, carteira, sala..."
+                      aria-label="Pesquisar pertences"
+                      className="w-full min-h-[42px] pl-10 pr-10 py-2 bg-slate-50 border border-brand-gray rounded-xl text-sm text-brand-dark placeholder:text-slate-400 focus:bg-white focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 focus:outline-none transition-all"
+                    />
+                    {searchTerm && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchTerm('')}
+                        aria-label="Limpar pesquisa"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-slate-400 hover:text-brand-dark cursor-pointer rounded-lg"
+                      >
+                        <i className="bx bx-x text-xl"></i>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Seção 1: Blocos */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                      <i className="bx bx-buildings text-brand-blue text-sm"></i>
+                      Blocos do Campus
+                    </span>
+                    {selectedBlockIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBlockIds([])}
+                        className="text-[11px] font-semibold text-brand-blue hover:underline cursor-pointer"
+                      >
+                        Limpar ({selectedBlockIds.length})
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {blocks.map((block) => {
+                      const isSelected = selectedBlockIds.includes(block.id);
+                      return (
+                        <button
+                          key={block.id}
+                          type="button"
+                          onClick={() => handleToggleBlock(block.id)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-brand-blue text-white border-brand-blue shadow-xs'
+                              : 'bg-slate-50 text-slate-700 border-brand-gray hover:bg-slate-100'
+                          }`}
+                        >
+                          {isSelected && <i className="bx bx-check text-sm"></i>}
+                          <span>{block.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Seção 2: Categorias */}
+                {categories.length > 0 && (
+                  <div className="space-y-2.5 pt-3 border-t border-slate-100">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                        <i className="bx bx-category-alt text-brand-blue text-sm"></i>
+                        Categorias
+                      </span>
+                      {selectedCategoryIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCategoryIds([])}
+                          className="text-[11px] font-semibold text-brand-blue hover:underline cursor-pointer"
+                        >
+                          Limpar ({selectedCategoryIds.length})
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {categories.map((cat) => {
+                        const isSelected = selectedCategoryIds.includes(cat.id);
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => handleToggleCategory(cat.id)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                              isSelected
+                                ? 'bg-brand-blue text-white border-brand-blue shadow-xs'
+                                : 'bg-slate-50 text-slate-700 border-brand-gray hover:bg-slate-100'
+                            }`}
+                          >
+                            <i className={`bx ${cat.iconName || 'bx-tag'} text-sm`}></i>
+                            <span>{cat.name}</span>
+                            {isSelected && <i className="bx bx-check text-sm"></i>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Rodapé Fixo */}
+              <div className="p-4 border-t border-brand-gray bg-slate-50 flex items-center justify-between gap-3 shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setSelectedBlockIds([]);
+                    setSelectedCategoryIds([]);
+                  }}
+                >
+                  Limpar Tudo
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="flex-1"
+                  onClick={() => setIsMobileFiltersOpen(false)}
+                >
+                  Ver Resultados ({displayedItems.length})
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* 5. Navegação Inferior Mobile */}
       <MobileBottomNav
         onOpenPublishModal={handleOpenPublish}
+        isSearchActive={
+          isMobileFiltersOpen ||
+          searchTerm.trim().length > 0 ||
+          selectedBlockIds.length > 0 ||
+          selectedCategoryIds.length > 0
+        }
+        onSearchClick={() => {
+          setIsMobileFiltersOpen(true);
+          setTimeout(() => {
+            const input = document.getElementById('mobile-sheet-search') as HTMLInputElement | null;
+            input?.focus({ preventScroll: true });
+          }, 260);
+        }}
         activeTab="feed"
       />
 

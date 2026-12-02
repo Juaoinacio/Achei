@@ -5,14 +5,22 @@ import Link from 'next/link';
 
 interface MobileBottomNavProps {
   onOpenPublishModal: () => void;
+  onSearchClick?: () => void;
+  isSearchActive?: boolean;
   activeTab?: string;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   onOpenPublishModal,
+  onSearchClick,
+  isSearchActive = false,
   activeTab = 'feed',
 }) => {
   function handleFocusSearch() {
+    if (onSearchClick) {
+      onSearchClick();
+      return;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const searchInput = document.getElementById('mobile-feed-search') as HTMLInputElement | null;
     if (searchInput) {
@@ -35,7 +43,9 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       <button
         type="button"
         onClick={handleFocusSearch}
-        className="min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 text-slate-500 hover:text-brand-blue cursor-pointer"
+        className={`min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
+          isSearchActive ? 'text-brand-blue font-bold' : 'text-slate-500 hover:text-brand-blue'
+        }`}
       >
         <i className="bx bx-search text-xl"></i>
         <span className="text-[10px]">Buscar</span>
