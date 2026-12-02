@@ -175,9 +175,21 @@ jobs:
 
       # ── Trigger Render Deploy Hooks (opcional, se configurados nos Secrets) ──
       - name: Trigger Render Backend Deploy
-        if: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK != '' }}
-        run: curl -fsSL -X POST "${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}"
+        env:
+          RENDER_BACKEND_DEPLOY_HOOK: ${{ secrets.RENDER_BACKEND_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$RENDER_BACKEND_DEPLOY_HOOK" ]; then
+            curl -fsSL -X POST "$RENDER_BACKEND_DEPLOY_HOOK"
+          else
+            echo "RENDER_BACKEND_DEPLOY_HOOK não configurado — pulando."
+          fi
 
       - name: Trigger Render Frontend Deploy
-        if: ${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK != '' }}
-        run: curl -fsSL -X POST "${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK }}"
+        env:
+          RENDER_FRONTEND_DEPLOY_HOOK: ${{ secrets.RENDER_FRONTEND_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$RENDER_FRONTEND_DEPLOY_HOOK" ]; then
+            curl -fsSL -X POST "$RENDER_FRONTEND_DEPLOY_HOOK"
+          else
+            echo "RENDER_FRONTEND_DEPLOY_HOOK não configurado — pulando."
+          fi
