@@ -186,7 +186,7 @@ export class ClaimController {
           select: {
             id: true,
             name: true,
-            email: true,
+            ...(isStaffOrAdmin ? { email: true } : {}),
             academicCourse: true,
             avatarUrl: true,
           },
@@ -210,6 +210,7 @@ export class ClaimController {
     const id = req.params.id as string;
     const userId = req.user!.id;
     const userRole = req.user!.role;
+    const isStaffOrAdmin = userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA';
 
     // SEC-03 & SEC-06: Projeção segura sem 'code' ou 'securityCode'
     const claim = await prisma.claim.findUnique({
@@ -234,7 +235,7 @@ export class ClaimController {
           select: {
             id: true,
             name: true,
-            email: true,
+            ...(isStaffOrAdmin ? { email: true } : {}),
             academicCourse: true,
             avatarUrl: true,
           },
@@ -297,75 +298,75 @@ export class ClaimController {
     // Expira automaticamente aprovações cujo prazo de 3 dias úteis já passou
     await expireStaleApprovedClaims(claim.itemId);
 
-    let generatedPinCode: string | null = null;
-
     if (status === 'APPROVED') {
-      // Garante que nunca exista mais de 1 PIN ativo por item
-      const anotherApprovedClaim = await prisma.claim.findFirst({
-        where: {
-          itemId: claim.itemId,
-          status: ClaimStatus.APPROVED,
-          id: { not: claim.id },
-        },
-        select: { id: true },
-      });
-
-      if (anotherApprovedClaim) {
-        throw new AppError(
-          'Já existe uma reivindicação aprovada com PIN ativo aguardando retirada para este item (prazo de 3 dias úteis).',
-          409,
-          'ACTIVE_PIN_EXISTS'
-        );
-      }
-
       // SEC-03: Geração com crypto.randomInt seguro
-      generatedPinCode = generateSecurePin();
+      const generatedPinCode = generateSecurePin();
       const hashedPin = await hashPin(generatedPinCode);
 
       // Válido por 3 dias úteis (ignorando sábados e domingos)
       const expiresAt = addBusinessDays(new Date(), 3);
 
-      if (claim.handoffPin) {
-        await prisma.handoffPin.update({
-          where: { claimId: claim.id },
+      await prisma.$transaction(async (tx) => {
+        // Garante atomicamente que nunca exista mais de 1 PIN ativo por item
+        const anotherApprovedClaim = await tx.claim.findFirst({
+          where: {
+            itemId: claim.itemId,
+            status: ClaimStatus.APPROVED,
+            id: { not: claim.id },
+          },
+          select: { id: true },
+        });
+
+        if (anotherApprovedClaim) {
+          throw new AppError(
+            'Já existe uma reivindicação aprovada com PIN ativo aguardando retirada para este item (prazo de 3 dias úteis).',
+            409,
+            'ACTIVE_PIN_EXISTS'
+          );
+        }
+
+        if (claim.handoffPin) {
+          await tx.handoffPin.update({
+            where: { claimId: claim.id },
+            data: {
+              code: hashedPin,
+              expiresAt,
+              attempts: 0,
+              isUsed: false,
+            },
+          });
+        } else {
+          await tx.handoffPin.create({
+            data: {
+              claimId: claim.id,
+              code: hashedPin,
+              expiresAt,
+              attempts: 0,
+              maxAttempts: 3,
+              isUsed: false,
+            },
+          });
+        }
+
+        // Atualiza status da claim sem persistir o PIN em texto claro
+        await tx.claim.update({
+          where: { id },
           data: {
-            code: hashedPin,
-            expiresAt,
-            attempts: 0,
-            isUsed: false,
+            status: ClaimStatus.APPROVED,
+            securityCode: null,
           },
         });
-      } else {
-        await prisma.handoffPin.create({
+
+        // Notifica exclusivamente o solicitante (claimant) com o PIN
+        await tx.notification.create({
           data: {
-            claimId: claim.id,
-            code: hashedPin,
-            expiresAt,
-            attempts: 0,
-            maxAttempts: 3,
-            isUsed: false,
+            userId: claim.claimantId,
+            type: NotificationType.CLAIM_REQUEST,
+            title: 'Sua solicitação de retirada foi aprovada! 🔐',
+            message: `Sua posse do item "${claim.item.title}" foi aprovada! Use o código PIN ${generatedPinCode} para retirar seu pertence em até 3 dias úteis (exceto sábados e domingos). Guarde este código com segurança.`,
+            referenceId: claim.itemId,
           },
         });
-      }
-
-      // Atualiza status da claim sem persistir o PIN em texto claro
-      await prisma.claim.update({
-        where: { id },
-        data: {
-          status: ClaimStatus.APPROVED,
-          securityCode: null, // Nunca persiste PIN claro em securityCode
-        },
-      });
-
-      // Notifica o solicitante (claimant) com o PIN claro de forma confidencial
-      await prisma.notification.create({
-        data: {
-          userId: claim.claimantId,
-          type: NotificationType.CLAIM_REQUEST,
-          title: 'Sua solicitação de retirada foi aprovada! 🔐',
-          message: `Sua posse do item "${claim.item.title}" foi aprovada! Use o código PIN ${generatedPinCode} para retirar seu pertence em até 3 dias úteis (exceto sábados e domingos). Guarde este código com segurança.`,
-          referenceId: claim.itemId,
-        },
       });
     } else {
       // REJECTED
@@ -421,10 +422,8 @@ export class ClaimController {
     });
 
     res.json({
-      message: status === 'APPROVED' ? 'Solicitação aprovada e PIN seguro de 6 dígitos gerado com sucesso!' : 'Solicitação rejeitada.',
+      message: status === 'APPROVED' ? 'Solicitação aprovada! O PIN de 6 dígitos foi enviado exclusivamente ao solicitante.' : 'Solicitação rejeitada.',
       claim: updatedClaim,
-      // Retorna o PIN em texto claro UMA ÚNICA VEZ exclusivamente na resposta imediata da aprovação
-      ...(generatedPinCode ? { pin: generatedPinCode } : {}),
     });
   }
 

@@ -10,6 +10,9 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 3333;
 
+// Confia no proxy reverso em produção (Render) para req.ip e rate limiting por cliente real
+app.set('trust proxy', 1);
+
 export function getAllowedOrigins(): string[] {
   const envOrigins = process.env.ALLOWED_ORIGINS || process.env.CORS_ORIGIN || 'http://localhost:5173,http://localhost:3000';
   return envOrigins

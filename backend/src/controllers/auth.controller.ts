@@ -79,7 +79,7 @@ export class AuthController {
     });
 
     const userAgent = (req.headers['user-agent'] as string) || null;
-    const ipAddress = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || null;
+    const ipAddress = req.ip || req.socket.remoteAddress || null;
 
     // Registra sessão ativa no banco de dados
     await prisma.userSession.create({
@@ -134,7 +134,7 @@ export class AuthController {
     });
 
     const userAgent = (req.headers['user-agent'] as string) || null;
-    const ipAddress = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || null;
+    const ipAddress = req.ip || req.socket.remoteAddress || null;
 
     // Registra sessão ativa no banco de dados
     await prisma.userSession.create({

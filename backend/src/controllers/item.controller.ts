@@ -31,7 +31,6 @@ const updateItemSchema = z.object({
   hasReward: z.boolean().optional(),
   isUnderStaffCustody: z.boolean().optional(),
   custodyLocation: z.string().nullable().optional().or(z.literal('')).transform((v) => (v ? v : undefined)),
-  status: z.nativeEnum(ItemStatus).optional(),
 });
 
 export class ItemController {
@@ -628,7 +627,15 @@ export class ItemController {
       throw new AppError('Item não encontrado.', 404);
     }
 
-    if (item.authorId !== userId && userRole !== 'ADMIN') {
+    const isStaffOrAdmin = userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA';
+    if (item.isUnderStaffCustody) {
+      if (!isStaffOrAdmin) {
+        throw new AppError(
+          'Este item está sob guarda da Portaria. Apenas a portaria ou administradores podem excluí-lo.',
+          403
+        );
+      }
+    } else if (item.authorId !== userId && userRole !== 'ADMIN') {
       throw new AppError('Você não tem permissão para excluir este item.', 403);
     }
 
@@ -656,49 +663,65 @@ export class ItemController {
       throw new AppError('Item não encontrado.', 404);
     }
 
-    if (item.authorId !== userId && userRole !== 'ADMIN' && userRole !== 'STAFF_PORTARIA') {
+    const isStaffOrAdmin = userRole === 'ADMIN' || userRole === 'STAFF_PORTARIA';
+    if (item.isUnderStaffCustody) {
+      if (!isStaffOrAdmin) {
+        throw new AppError(
+          'Este item está sob guarda da Portaria. Apenas a portaria ou administradores podem concluir esta devolução.',
+          403
+        );
+      }
+    } else if (item.authorId !== userId && !isStaffOrAdmin) {
       throw new AppError('Apenas o autor do item ou a portaria pode concluir esta devolução.', 403);
     }
 
-    const updated = await prisma.item.update({
-      where: { id },
-      data: {
-        status: ItemStatus.RETURNED,
-        resolvedAt: new Date(),
-        resolvedById: userId,
-      },
-      include: {
-        category: true,
-        block: true,
-        author: {
-          select: {
-            id: true,
-            name: true,
-            // SEC-08 (LGPD): email omitido
-            academicCourse: true,
-            avatarUrl: true,
-            role: true,
-            reputationScore: true,
-          },
-        },
-        resolvedBy: {
-          select: {
-            id: true,
-            name: true,
-          },
-        },
-        _count: {
-          select: {
-            likes: true,
-            hints: true,
-            claims: true,
-          },
-        },
-      },
-    });
+    if (item.status === ItemStatus.RETURNED || item.status === ItemStatus.CANCELLED) {
+      throw new AppError('Este item já foi marcado como devolvido ou finalizado.', 400);
+    }
 
-    // Reward +15 Unopoints to author for successfully resolving the item
-    await gamificationService.addPoints(item.authorId, 15);
+    const updated = await prisma.$transaction(async (tx) => {
+      const updatedItem = await tx.item.update({
+        where: { id },
+        data: {
+          status: ItemStatus.RETURNED,
+          resolvedAt: new Date(),
+          resolvedById: userId,
+        },
+        include: {
+          category: true,
+          block: true,
+          author: {
+            select: {
+              id: true,
+              name: true,
+              // SEC-08 (LGPD): email omitido
+              academicCourse: true,
+              avatarUrl: true,
+              role: true,
+              reputationScore: true,
+            },
+          },
+          resolvedBy: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          _count: {
+            select: {
+              likes: true,
+              hints: true,
+              claims: true,
+            },
+          },
+        },
+      });
+
+      // Reward +15 Unopoints to author for successfully resolving the item (atomic)
+      await gamificationService.addPoints(item.authorId, 15, tx);
+
+      return updatedItem;
+    });
 
     res.json({
       message: 'Item marcado como devolvido com sucesso!',

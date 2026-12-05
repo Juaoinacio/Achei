@@ -191,6 +191,14 @@ export class AdminController {
       },
     });
 
+    // Se o papel foi alterado, revoga sessões ativas do usuário alvo para evitar privilégio obsoleto
+    if (target.role !== data.role) {
+      await prisma.userSession.updateMany({
+        where: { userId: id, isActive: true },
+        data: { isActive: false },
+      });
+    }
+
     res.json({
       message: 'Permissões do usuário atualizadas com sucesso!',
       user: updated,

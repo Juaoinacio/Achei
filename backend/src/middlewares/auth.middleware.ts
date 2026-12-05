@@ -21,10 +21,15 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   try {
     const decoded = verifyToken(token);
 
-    // Validação de Sessão Ativa no Banco de Dados
+    // Validação de Sessão Ativa no Banco de Dados (incluindo role atual do usuário)
     const session = await prisma.userSession.findUnique({
       where: { token },
-      select: { id: true, isActive: true, expiresAt: true },
+      select: {
+        id: true,
+        isActive: true,
+        expiresAt: true,
+        user: { select: { role: true } },
+      },
     });
 
     if (!session || !session.isActive || session.expiresAt < new Date()) {
@@ -32,7 +37,10 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
       return;
     }
 
-    req.user = decoded;
+    req.user = {
+      ...decoded,
+      role: session.user.role,
+    };
     next();
   } catch (error) {
     res.status(401).json({ message: 'Token inválido ou expirado.' });
@@ -55,11 +63,19 @@ export async function optionalAuthMiddleware(req: Request, _res: Response, next:
 
       const session = await prisma.userSession.findUnique({
         where: { token },
-        select: { id: true, isActive: true, expiresAt: true },
+        select: {
+          id: true,
+          isActive: true,
+          expiresAt: true,
+          user: { select: { role: true } },
+        },
       });
 
       if (session && session.isActive && session.expiresAt >= new Date()) {
-        req.user = decoded;
+        req.user = {
+          ...decoded,
+          role: session.user.role,
+        };
       }
     } catch {
       // Ignore token failure on optional auth

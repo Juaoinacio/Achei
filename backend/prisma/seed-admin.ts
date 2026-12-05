@@ -6,19 +6,50 @@ import { UserRole } from '@prisma/client';
 export async function seedAdmin() {
   console.log('⚡ Iniciando seed do usuário Administrador...');
 
-  const email = 'admin.uno@unochapeco.edu.br';
-  const plainPassword = 'barata123';
+  const email = (process.env.ADMIN_EMAIL || 'admin.uno@unochapeco.edu.br').toLowerCase().trim();
+  const plainPassword = process.env.ADMIN_PASSWORD;
+
+  const existingAdmin = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, name: true, email: true, role: true },
+  });
+
+  if (existingAdmin) {
+    // Nunca sobrescreve a senha de um administrador já existente
+    const admin = await prisma.user.update({
+      where: { email },
+      data: {
+        role: UserRole.ADMIN,
+        isVerified: true,
+      },
+      select: { id: true, name: true, email: true, role: true },
+    });
+    console.log(`✅ Administrador já cadastrado e verificado: ${admin.email} (${admin.role})`);
+    return admin;
+  }
+
+  if (!plainPassword) {
+    if (process.env.NODE_ENV === 'production') {
+      console.warn(
+        '⚠️ ADMIN_PASSWORD não configurado nas variáveis de ambiente — pulando criação inicial do administrador.'
+      );
+      return null;
+    }
+    console.warn(
+      '⚠️ ADMIN_PASSWORD não definido no .env (ambiente dev/test) — pulando criação do administrador. Defina ADMIN_PASSWORD no .env para criar.'
+    );
+    return null;
+  }
+
+  if (plainPassword.length < 8) {
+    throw new Error('ADMIN_PASSWORD deve conter no mínimo 8 caracteres.');
+  }
+
   const passwordHash = await bcrypt.hash(plainPassword, 10);
 
-  const admin = await prisma.user.upsert({
-    where: { email },
-    update: {
-      passwordHash,
-      role: UserRole.ADMIN,
-      isVerified: true,
-    },
-    create: {
-      name: 'Administrador Unochapecó',
+  const admin = await prisma.user.create({
+    data: {
+      name: process.env.ADMIN_NAME || 'Administrador Unochapecó',
       email,
       passwordHash,
       role: UserRole.ADMIN,
@@ -28,16 +59,10 @@ export async function seedAdmin() {
       isVerified: true,
       reputationScore: 0,
     },
+    select: { id: true, name: true, email: true, role: true },
   });
 
-  console.log('✅ Usuário Administrador pronto para uso:');
-  console.log('--------------------------------------------------');
-  console.log(`🆔 ID:      ${admin.id}`);
-  console.log(`👤 Nome:    ${admin.name}`);
-  console.log(`📧 E-mail:  ${admin.email}`);
-  console.log(`🔑 Senha:   ${plainPassword}`);
-  console.log(`🛡️ Papel:   ${admin.role}`);
-  console.log('--------------------------------------------------');
+  console.log(`✅ Usuário Administrador criado com sucesso: ${admin.email} (${admin.role})`);
   return admin;
 }
 

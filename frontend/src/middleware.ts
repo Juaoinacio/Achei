@@ -5,10 +5,11 @@ export function middleware(request: NextRequest) {
   const token = request.cookies.get('achei_token')?.value;
   const { pathname } = request.nextUrl;
 
-  // Rotas restritas que exigem login ativo obrigatoriamente (ex: área de perfil do estudante)
+  // Rotas restritas que exigem login ativo obrigatoriamente
   const isProtectedRoute =
     pathname.startsWith('/perfio') ||
-    pathname.startsWith('/perfil');
+    pathname.startsWith('/perfil') ||
+    pathname.startsWith('/admin');
 
   // 1. Usuário NÃO autenticado tentando acessar rota restrita
   if (isProtectedRoute && !token) {
