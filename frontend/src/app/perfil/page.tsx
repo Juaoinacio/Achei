@@ -24,6 +24,7 @@ import { EditItemModal } from '../../components/modals/EditItemModal';
 import { ItemDetailModal } from '../../components/modals/ItemDetailModal';
 import { HandoffPinModal } from '../../components/modals/HandoffPinModal';
 import { CommentsModal } from '../../components/modals/CommentsModal';
+import { ClaimModal } from '../../components/modals/ClaimModal';
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -49,6 +50,8 @@ export default function ProfilePage() {
   const [isPinModalOpen, setIsPinModalOpen] = useState(false);
   const [selectedHintItem, setSelectedHintItem] = useState<Item | null>(null);
   const [isHintModalOpen, setIsHintModalOpen] = useState(false);
+  const [selectedClaimItem, setSelectedClaimItem] = useState<Item | null>(null);
+  const [isClaimModalOpen, setIsClaimModalOpen] = useState(false);
   const [autoFocusComment, setAutoFocusComment] = useState(false);
 
   // Notificação toast para ações diretas
@@ -873,7 +876,10 @@ export default function ProfilePage() {
                   setSelectedEditItem(it);
                   setIsEditItemModalOpen(true);
                 }}
-                onOpenClaimModal={() => {}}
+                onOpenClaimModal={(it) => {
+                  setSelectedClaimItem(it);
+                  setIsClaimModalOpen(true);
+                }}
                 onOpenHintModal={(it) => {
                   setSelectedHintItem(it);
                   setIsHintModalOpen(true);
@@ -985,12 +991,6 @@ export default function ProfilePage() {
                   )}
                 </div>
               </div>
-              {editBanerUrl && (
-                <div className="mt-1 flex items-center gap-1.5 text-[10px] text-brand-blue bg-brand-blueLight px-2 py-1 rounded border border-brand-blue/30 truncate">
-                  <i className="bx bx-cloud-check text-xs text-brand-blue flex-shrink-0"></i>
-                  <span className="truncate">Cloudinary: {editBanerUrl}</span>
-                </div>
-              )}
               <p className="text-[11px] text-slate-400 mt-1">Recomendado: 1200 x 300px (JPEG, PNG ou WEBP até 5MB).</p>
             </div>
 
@@ -1041,12 +1041,6 @@ export default function ProfilePage() {
                       </Button>
                     )}
                   </div>
-                  {editAvatarUrl && (
-                    <div className="flex items-center gap-1 text-[10px] text-brand-blue bg-brand-blueLight px-2 py-0.5 rounded border border-brand-blue/30 truncate max-w-[280px]">
-                      <i className="bx bx-cloud-check text-xs text-brand-blue flex-shrink-0"></i>
-                      <span className="truncate">Cloudinary: {editAvatarUrl}</span>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -1176,7 +1170,11 @@ export default function ProfilePage() {
           setSelectedEditItem(it);
           setIsEditItemModalOpen(true);
         }}
-        onOpenClaimModal={() => {}}
+        onOpenClaimModal={(it) => {
+          setIsDetailModalOpen(false);
+          setSelectedClaimItem(it);
+          setIsClaimModalOpen(true);
+        }}
         onOpenPinModal={(it) => {
           setSelectedPinItem(it);
           setIsPinModalOpen(true);
@@ -1234,6 +1232,23 @@ export default function ProfilePage() {
         item={selectedEditItem}
         blocks={campusBlocks}
         categories={categories}
+      />
+
+      <ClaimModal
+        isOpen={isClaimModalOpen}
+        onClose={() => {
+          setIsClaimModalOpen(false);
+          setSelectedClaimItem(null);
+        }}
+        onSuccess={() => {
+          reloadItems();
+          setNotificationMsg({
+            type: 'success',
+            text: 'Reivindicação enviada com sucesso! Aguarde a validação do guardião.',
+          });
+          setTimeout(() => setNotificationMsg(null), 5000);
+        }}
+        item={selectedClaimItem}
       />
 
       {/* 4. Navegação Mobile */}

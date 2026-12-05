@@ -28,9 +28,7 @@ export const HandoffPinModal: React.FC<HandoffPinModalProps> = ({
   const [isShaking, setIsShaking] = useState(false);
   const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-  if (!item) return null;
-
-  const targetClaimId = claimId || item.activeClaimId || null;
+  const targetClaimId = claimId || item?.activeClaimId || null;
 
   function triggerShake() {
     setIsShaking(true);
@@ -181,7 +179,7 @@ export const HandoffPinModal: React.FC<HandoffPinModalProps> = ({
 
   return (
     <Dialog
-      isOpen={isOpen}
+      isOpen={isOpen && !!item}
       onClose={onClose}
       title="Confirmar Entrega Presencial"
       subtitle="Digite o PIN de 6 dígitos informado pelo proprietário para liberar a entrega."
@@ -302,7 +300,7 @@ export const HandoffPinModal: React.FC<HandoffPinModalProps> = ({
               </div>
 
               <p className="text-center text-[11px] text-slate-400 pt-1">
-                Pertence: <strong>{item.title}</strong>
+                Pertence: <strong>{item?.title}</strong>
               </p>
             </div>
           </>

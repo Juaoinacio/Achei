@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { Item, Hint } from '../../types';
 import {
   getItemHints,
@@ -52,6 +52,7 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   const [newComment, setNewComment] = useState('');
   const [markingHelpfulId, setMarkingHelpfulId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const dragControls = useDragControls();
 
   const currentUser = getCurrentUser();
   const isAuthor = currentUser && item && currentUser.id === item.authorId;
@@ -199,6 +200,8 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
             exit={{ y: '100%', opacity: 0.9 }}
             transition={{ type: 'spring', damping: 32, stiffness: 340 }}
             drag="y"
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.4 }}
             onDragEnd={(_e, info) => {
@@ -208,8 +211,12 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
             }}
             className="relative bg-white border-t sm:border border-brand-gray rounded-t-3xl sm:rounded-2xl w-full sm:max-w-lg md:max-w-xl shadow-2xl overflow-hidden z-10 flex flex-col h-[82dvh] sm:h-auto sm:max-h-[85vh]"
           >
-            {/* Alça superior estilo Instagram (arrastável no celular) */}
-            <div className="sm:hidden pt-2.5 pb-1 flex justify-center bg-slate-50/80 shrink-0 cursor-grab active:cursor-grabbing">
+            {/* Alça superior estilo Instagram (arrastável no celular sem conflitar com o scroll) */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="sm:hidden pt-3 pb-2 flex justify-center bg-slate-50/80 shrink-0 cursor-grab active:cursor-grabbing touch-none"
+              aria-label="Arrastar para fechar"
+            >
               <div className="w-10 h-1.5 rounded-full bg-slate-300" />
             </div>
 

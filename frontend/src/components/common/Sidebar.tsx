@@ -138,7 +138,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               : 'text-slate-600 hover:bg-slate-50 hover:text-brand-blue font-medium'
           }`}
         >
-          <i className="bx bx-check-shield text-lg text-brand-blue"></i>
+          <i className={`bx bx-check-shield text-lg ${activeNavTab === 'returned' ? 'text-white' : 'text-brand-blue'}`}></i>
           <span>Devolvidos com Sucesso</span>
         </button>
 

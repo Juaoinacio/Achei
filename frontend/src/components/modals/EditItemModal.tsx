@@ -62,9 +62,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
     }
   }, [item, isOpen, categories, blocks]);
 
-  if (!item) return null;
-
-  const isLost = item.type === 'LOST';
+  const isLost = item?.type === 'LOST';
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -234,7 +232,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
 
   return (
     <Dialog
-      isOpen={isOpen}
+      isOpen={isOpen && !!item}
       onClose={onClose}
       title="Editar Publicação"
       subtitle="Atualize os dados do pertence ou encerre a publicação quando for recuperado."
@@ -249,7 +247,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
               ITEM ACHADO
             </Badge>
           )}
-          {item.status === 'RETURNED' && (
+          {item?.status === 'RETURNED' && (
             <Badge variant="returned" icon="bx-check-double">
               DEVOLVIDO
             </Badge>
@@ -268,7 +266,7 @@ export const EditItemModal: React.FC<EditItemModalProps> = ({
         )}
 
         {/* Ação Rápida de Conclusão / Recuperação (Zero Verde) */}
-        {item.status !== 'RETURNED' && (
+        {item?.status !== 'RETURNED' && (
           <div className="p-3 bg-brand-blueLight border border-brand-blue/20 rounded-xl flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <span className="w-8 h-8 rounded-lg bg-brand-blue text-white flex items-center justify-center text-lg shrink-0">

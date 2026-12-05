@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import { Button, Avatar } from '../ui';
 import {
@@ -31,6 +31,7 @@ export const Header: React.FC<HeaderProps> = ({
   userAvatar: propUserAvatar,
 }) => {
   const router = useRouter();
+  const pathname = usePathname();
   const [user, setUser] = useState<UserSummary | null>(null);
   const [isLogged, setIsLogged] = useState(false);
 
@@ -139,7 +140,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="relative w-full">
             <i className="bx bx-search text-slate-300 text-lg absolute left-3.5 top-2.5"></i>
             <input 
-              type="search"
+              type="text"
               name="item-search-query"
               autoComplete="new-password"
               autoCorrect="off"
@@ -151,10 +152,27 @@ export const Header: React.FC<HeaderProps> = ({
               data-form-type="other"
               value={searchTerm}
               onChange={(e) => onSearchChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && pathname !== '/' && searchTerm.trim()) {
+                  e.preventDefault();
+                  router.push(`/?q=${encodeURIComponent(searchTerm.trim())}`);
+                }
+              }}
               placeholder="Buscar por pertence (ex: garrafa, fone), bloco ou local..." 
-              className="w-full pl-10 pr-12 py-2 bg-white/10 hover:bg-white/15 focus:bg-white text-white focus:text-brand-dark placeholder:text-slate-300 focus:placeholder:text-slate-400 rounded-lg text-sm border border-white/20 focus:border-white focus:outline-none transition-all"
+              className="w-full pl-10 pr-10 py-2 bg-white/10 hover:bg-white/15 focus:bg-white text-white focus:text-brand-dark placeholder:text-slate-300 focus:placeholder:text-slate-400 rounded-lg text-sm border border-white/20 focus:border-white focus:outline-none transition-all"
             />
-            <span className="absolute right-3 top-2 px-1.5 py-0.5 bg-white/20 text-white text-[10px] font-mono rounded">/</span>
+            {searchTerm ? (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Limpar busca"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-slate-300 hover:text-slate-600 cursor-pointer"
+              >
+                <i className="bx bx-x text-lg"></i>
+              </button>
+            ) : (
+              <span className="absolute right-3 top-2 px-1.5 py-0.5 bg-white/20 text-white text-[10px] font-mono rounded">/</span>
+            )}
           </div>
         </div>
 
@@ -218,7 +236,7 @@ export const Header: React.FC<HeaderProps> = ({
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       exit={{ opacity: 0, y: -6, scale: 0.96 }}
                       transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
-                      className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-brand-gray overflow-hidden z-50 text-brand-dark origin-top-right"
+                      className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-1.5rem))] sm:w-96 bg-white rounded-2xl shadow-xl border border-brand-gray overflow-hidden z-50 text-brand-dark origin-top-right"
                     >
                     <div className="p-3.5 border-b border-brand-gray flex items-center justify-between bg-slate-50">
                       <div className="flex items-center gap-2">

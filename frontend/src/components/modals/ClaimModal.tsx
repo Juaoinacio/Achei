@@ -23,8 +23,6 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  if (!item) return null;
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!item || submitting) return;
@@ -85,15 +83,15 @@ export const ClaimModal: React.FC<ClaimModalProps> = ({
 
   return (
     <Dialog
-      isOpen={isOpen}
+      isOpen={isOpen && !!item}
       onClose={onClose}
-      title={`Reivindicar: ${item.title}`}
+      title={`Reivindicar: ${item?.title || ''}`}
       subtitle="Envie detalhes que comprovem sua posse para retirar o item com o guardião."
       badge={
         <div className="flex items-center gap-2">
           <Badge variant="yellow">ITEM ACHADO</Badge>
           <span className="text-xs text-slate-400 font-medium">
-            {item.block?.name || 'Campus Unochapecó'}
+            {item?.block?.name || 'Campus Unochapecó'}
           </span>
         </div>
       }

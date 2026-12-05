@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion, AnimatePresence, useDragControls } from 'motion/react';
 import { CampusBlock, Category, Item, UserSummary } from '../types';
 import { getCampusBlocks, getCategories, getFeedItems, getAuthToken, getCurrentUser, clearAuthSession } from '../services/api';
 import { Header } from '../components/common/Header';
@@ -21,6 +21,7 @@ import { lockBodyScroll, unlockBodyScroll } from '../utils/bodyScrollLock';
 
 export default function HomePage() {
   const router = useRouter();
+  const filterDragControls = useDragControls();
   const [currentUser, setCurrentUser] = useState<UserSummary | null>(null);
 
   useEffect(() => {
@@ -46,6 +47,16 @@ export default function HomePage() {
   // Filtros Ativos (suporte a múltiplos blocos e múltiplas categorias)
   const [searchTerm, setSearchTerm] = useState('');
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
+
+  // Lê parâmetro ?q= da URL quando o usuário pesquisa a partir de outra página (/perfil, /rank, /admin)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const qParam = params.get('q');
+    if (qParam) {
+      setSearchTerm(qParam);
+    }
+  }, []);
 
   // Bloqueia o scroll do fundo enquanto o Bottom Sheet de Filtros mobile estiver aberto
   useEffect(() => {
@@ -258,7 +269,7 @@ export default function HomePage() {
           />
 
           {/* Coluna Central: Feed Social de Pertences */}
-          <section className="col-span-1 lg:col-span-6 space-y-4">
+          <section className="col-span-1 lg:col-span-9 xl:col-span-6 space-y-4">
             
             {/* Abas Segmentadas de Filtro com Indicador Deslizante (layoutId="activeTabIndicator", 240ms) */}
             <div className="flex items-center justify-between bg-white border border-brand-gray rounded-custom p-1.5 shadow-xs">
@@ -400,10 +411,10 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Estado Vazio com Animação Bob Flutuante Suave */}
+            {/* Estado Vazio com Animação Bob Flutuante Suave no Ícone */}
             {!loading && displayedItems.length === 0 && (
-              <Card className="text-center p-8 space-y-3 animate-bob">
-                <div className="w-12 h-12 rounded-full bg-blue-50 text-brand-blue flex items-center justify-center text-2xl mx-auto">
+              <Card className="text-center p-8 space-y-3">
+                <div className="w-12 h-12 rounded-full bg-blue-50 text-brand-blue flex items-center justify-center text-2xl mx-auto animate-bob">
                   <i className="bx bx-search-alt"></i>
                 </div>
                 <h3 className="font-bold text-sm text-brand-dark">Nenhum pertence encontrado</h3>
@@ -508,6 +519,8 @@ export default function HomePage() {
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 32, stiffness: 340 }}
               drag="y"
+              dragControls={filterDragControls}
+              dragListener={false}
               dragConstraints={{ top: 0, bottom: 0 }}
               dragElastic={{ top: 0, bottom: 0.4 }}
               onDragEnd={(_e, info) => {
@@ -517,8 +530,12 @@ export default function HomePage() {
               }}
               className="relative bg-white rounded-t-3xl w-full shadow-2xl z-10 flex flex-col max-h-[82dvh] overflow-hidden"
             >
-              {/* Alça superior */}
-              <div className="pt-2.5 pb-1 flex justify-center bg-slate-50 shrink-0">
+              {/* Alça superior (arrastável sem conflitar com o scroll interno) */}
+              <div
+                onPointerDown={(e) => filterDragControls.start(e)}
+                className="pt-3 pb-2 flex justify-center bg-slate-50 shrink-0 cursor-grab active:cursor-grabbing touch-none"
+                aria-label="Arrastar para fechar"
+              >
                 <div className="w-10 h-1.5 rounded-full bg-slate-300" />
               </div>
 

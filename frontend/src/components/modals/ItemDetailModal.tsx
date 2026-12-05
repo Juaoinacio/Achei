@@ -188,8 +188,8 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             : c
         )
       );
-      if (status === 'APPROVED' && res.pin) {
-        setGeneratedPin({ claimId, pin: res.pin });
+      if (status === 'APPROVED') {
+        setGeneratedPin({ claimId, pin: '' });
       }
       setClaimFeedback({
         message:
@@ -223,8 +223,6 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);
-
-  if (!isOpen || !item) return null;
 
   async function handleToggleLike() {
     if (!item || loadingLike || isAuthor) return;
@@ -349,25 +347,40 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-brand-dark/80 backdrop-blur-xs animate-in fade-in duration-150"
-      role="dialog"
-      aria-modal="true"
-    >
-      {/* Backdrop */}
-      <div className="fixed inset-0" onClick={onClose} />
+    <AnimatePresence>
+      {isOpen && item && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6"
+          role="dialog"
+          aria-modal="true"
+        >
+          {/* Backdrop */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 bg-brand-dark/80 backdrop-blur-xs"
+            onClick={onClose}
+          />
 
-      {/* Toast Flutuante com Timer e Animação Suave */}
-      {commentError && (
-        <Toast
-          message={commentError}
-          type="error"
-          onClose={() => setCommentError('')}
-        />
-      )}
+          {/* Toast Flutuante com Timer e Animação Suave */}
+          {commentError && (
+            <Toast
+              message={commentError}
+              type="error"
+              onClose={() => setCommentError('')}
+            />
+          )}
 
-      {/* Modal Container responsivo com max-h-[85vh] elástico para notebooks */}
-      <div className="relative bg-white rounded-2xl w-full max-w-5xl max-h-[85vh] h-[85vh] shadow-2xl overflow-hidden z-10 flex flex-col lg:grid lg:grid-cols-12 animate-in zoom-in-95 duration-150 border-0">
+          {/* Modal Container responsivo com max-h-[85vh] elástico para notebooks */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ duration: 0.18, ease: [0.2, 0.8, 0.2, 1] }}
+            className="relative bg-white rounded-2xl w-full max-w-5xl max-h-[85vh] h-[85vh] shadow-2xl overflow-hidden z-10 flex flex-col lg:grid lg:grid-cols-12 border-0 transform-gpu"
+          >
         
         {/* Botão Fechar Mobile Flutuante */}
         <button
@@ -1032,7 +1045,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             )}
           </div>
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 };
