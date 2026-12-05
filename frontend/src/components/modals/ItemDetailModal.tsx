@@ -567,8 +567,8 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               </div>
             )}
 
-            {/* Seção de Reivindicações Recebidas (Sanfona fechada por padrão) */}
-            {canManageClaims && !isLost && claims.some((c) => c.status !== 'REJECTED') && (() => {
+            {/* Seção de Reivindicações Recebidas (Sanfona fechada por padrão; oculta após devolução) */}
+            {canManageClaims && !isLost && item.status !== 'RETURNED' && claims.some((c) => c.status !== 'REJECTED') && (() => {
               const activeClaimsList = claims.filter((c) => c.status !== 'REJECTED');
               const approvedOrConfirmedClaim = activeClaimsList.find(
                 (c) => c.status === 'APPROVED' || c.status === 'CONFIRMED'
@@ -639,7 +639,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     <span>Carregando reivindicações...</span>
                   </div>
                 ) : (
-                  <div className="space-y-2 max-h-52 overflow-y-auto custom-scrollbar pr-1">
+                  <div className="space-y-2.5 max-h-72 overflow-y-auto custom-scrollbar pr-1">
                     {visibleClaims.map((claim) => {
                       const statusLabel =
                         claim.status === 'PENDING'
