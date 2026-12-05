@@ -1,9 +1,12 @@
 node_modules
 npm-debug.log
 dist
+tests
 .env
+.env.*
 .git
 .gitignore
 *.log
+*.md
 .DS_Store
 Thumbs.db

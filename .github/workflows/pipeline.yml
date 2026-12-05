@@ -1,5 +1,9 @@
 name: Achei CI/CD Pipeline
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
@@ -151,6 +155,15 @@ jobs:
           cache-to: type=gha,mode=max,scope=backend
 
       # ── Frontend Image ───────────────────────────────────────────────────────
+      - name: Validate Frontend Build Secrets
+        env:
+          NEXT_PUBLIC_API_URL: ${{ secrets.NEXT_PUBLIC_API_URL }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_API_URL" ]; then
+            echo "::error::Secret NEXT_PUBLIC_API_URL não está configurado no GitHub Actions."
+            exit 1
+          fi
+
       - name: Extract Docker metadata (Frontend)
         id: meta-frontend
         uses: docker/metadata-action@v5
