@@ -125,12 +125,7 @@ export default function HomePage() {
     setLoading(true);
     setError(null);
     try {
-      const statusParam =
-        activeNavTab === 'returned'
-          ? 'RETURNED'
-          : activeNavTab === 'my-items'
-          ? 'ALL'
-          : undefined;
+      const statusParam = activeNavTab === 'returned' ? 'RETURNED' : 'ACTIVE';
 
       const res = await getFeedItems({
         blockId: selectedBlockIds.length === 1 ? selectedBlockIds[0] : undefined,
@@ -150,12 +145,15 @@ export default function HomePage() {
       }
 
       // Filtro local adicional caso a aba lateral seja "saved", "returned" ou "my-items"
-      if (activeNavTab === 'saved') {
-        feedData = feedData.filter((i) => i.isSaved);
-      } else if (activeNavTab === 'returned') {
+      if (activeNavTab === 'returned') {
         feedData = feedData.filter((i) => i.status === 'RETURNED');
-      } else if (activeNavTab === 'my-items' && currentUser) {
-        feedData = feedData.filter((i) => i.authorId === currentUser.id);
+      } else {
+        feedData = feedData.filter((i) => i.status === 'ACTIVE');
+        if (activeNavTab === 'saved') {
+          feedData = feedData.filter((i) => i.isSaved);
+        } else if (activeNavTab === 'my-items' && currentUser) {
+          feedData = feedData.filter((i) => i.authorId === currentUser.id);
+        }
       }
 
       setItems(feedData);
