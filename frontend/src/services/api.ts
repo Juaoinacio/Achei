@@ -480,8 +480,19 @@ export async function markNotificationsAsRead(id?: string): Promise<{ message: s
 // RANKING E BADGES
 // ==========================================
 
-export async function getLeaderboard(): Promise<unknown> {
-  return fetchApi<unknown>('/rankings');
+export interface LeaderboardQueryParams {
+  period?: 'month' | 'semester' | 'all';
+  category?: 'returned' | 'found' | 'lost';
+  limit?: number;
+}
+
+export async function getLeaderboard(params?: LeaderboardQueryParams): Promise<unknown> {
+  const qs = new URLSearchParams();
+  if (params?.period) qs.set('period', params.period);
+  if (params?.category) qs.set('category', params.category);
+  if (params?.limit) qs.set('limit', String(params.limit));
+  const query = qs.toString();
+  return fetchApi<unknown>(query ? `/rankings?${query}` : '/rankings');
 }
 
 export async function getBadgesList(): Promise<unknown> {

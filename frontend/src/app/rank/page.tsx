@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'motion/react';
-import { getLeaderboard, getBadgesList, getCurrentUser } from '../../services/api';
+import { getLeaderboard, getCurrentUser } from '../../services/api';
 import { Header } from '../../components/common/Header';
 import { MobileBottomNav } from '../../components/common/MobileBottomNav';
 import { Card, Avatar } from '../../components/ui';
@@ -15,9 +15,10 @@ interface LeaderboardUser {
   academicCourse: string;
   avatarUrl?: string | null;
   score: number;
-  returnedCount?: number;
-  foundCount?: number;
-  hintsCount?: number;
+  returnedCount: number;
+  foundCount: number;
+  lostCount: number;
+  hintsCount: number;
 }
 
 interface RawLeaderboardEntry {
@@ -28,9 +29,13 @@ interface RawLeaderboardEntry {
   role?: string;
   score?: number;
   reputationScore?: number;
+  periodScore?: number;
   returnedCount?: number;
   returnedItemsCount?: number;
   foundCount?: number;
+  foundItemsCount?: number;
+  lostCount?: number;
+  lostItemsCount?: number;
   hintsCount?: number;
   helpfulHintsCount?: number;
 }
@@ -44,22 +49,33 @@ export default function RankPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
 
+  const now = new Date();
+  const currentSemesterLabel = `Semestre ${now.getFullYear()}/${now.getMonth() < 6 ? 1 : 2}`;
+
   useEffect(() => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('achei_token') : null;
+    const user = getCurrentUser();
+    if (!token || !user) {
+      router.push('/login?redirect=/rank');
+      return;
+    }
+    setCurrentUser(user);
+  }, [router]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+
     async function loadRankData() {
       setLoading(true);
       try {
-        const token = typeof window !== 'undefined' ? localStorage.getItem('achei_token') : null;
-        const user = getCurrentUser();
-        if (!token || !user) {
-          router.push('/login?redirect=/rank');
-          return;
-        }
-        setCurrentUser(user);
+        const rankRes = await getLeaderboard({
+          period,
+          category: rankingCategory,
+          limit: 50,
+        }).catch(() => null);
 
-        const [rankRes] = await Promise.all([
-          getLeaderboard().catch(() => null),
-          getBadgesList().catch(() => null),
-        ]);
+        if (!active) return;
 
         const rawList: RawLeaderboardEntry[] = Array.isArray(rankRes)
           ? rankRes
@@ -77,21 +93,28 @@ export default function RankPage() {
             name: item.name,
             academicCourse: item.academicCourse || 'Graduação',
             avatarUrl: item.avatarUrl ?? null,
-            score: item.reputationScore ?? item.score ?? 0,
+            score:
+              period === 'all'
+                ? item.reputationScore ?? item.score ?? 0
+                : item.periodScore ?? item.reputationScore ?? item.score ?? 0,
             returnedCount: item.returnedItemsCount ?? item.returnedCount ?? 0,
-            foundCount: item.foundCount ?? 0,
+            foundCount: item.foundItemsCount ?? item.foundCount ?? 0,
+            lostCount: item.lostItemsCount ?? item.lostCount ?? 0,
             hintsCount: item.helpfulHintsCount ?? item.hintsCount ?? 0,
           }))
         );
       } catch (err) {
         console.error('Erro ao carregar ranking:', err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     loadRankData();
-  }, [router]);
+    return () => {
+      active = false;
+    };
+  }, [currentUser, period, rankingCategory]);
 
   const filteredLeaderboard = leaderboard.filter(
     (item) =>
@@ -103,6 +126,35 @@ export default function RankPage() {
   const top2 = filteredLeaderboard[1];
   const top3 = filteredLeaderboard[2];
   const restList = filteredLeaderboard.slice(3);
+
+  const leaderBadgeLabel =
+    rankingCategory === 'returned'
+      ? 'LÍDER EM DEVOLUÇÕES'
+      : rankingCategory === 'found'
+      ? 'TOP LOCALIZADOR'
+      : 'MAIS DISTRAÍDO';
+
+  const getMetricDisplay = (user: LeaderboardUser) => {
+    if (rankingCategory === 'found') {
+      return {
+        value: user.foundCount,
+        unit: user.foundCount === 1 ? 'achado' : 'achados',
+        secondary: `${user.score} pts`,
+      };
+    }
+    if (rankingCategory === 'lost') {
+      return {
+        value: user.lostCount,
+        unit: user.lostCount === 1 ? 'perdido' : 'perdidos',
+        secondary: '',
+      };
+    }
+    return {
+      value: user.returnedCount,
+      unit: user.returnedCount === 1 ? 'devolução' : 'devoluções',
+      secondary: `${user.score} pts`,
+    };
+  };
 
   return (
     <div className="bg-brand-bg text-brand-dark font-sans min-h-screen pb-24 selection:bg-brand-yellow selection:text-brand-dark">
@@ -157,7 +209,7 @@ export default function RankPage() {
                     : 'text-slate-200 hover:text-white'
                 }`}
               >
-                Semestre 2026/1
+                {currentSemesterLabel}
               </button>
               <button
                 onClick={() => setPeriod('all')}
@@ -188,12 +240,12 @@ export default function RankPage() {
                 <i className="bx bx-check-shield"></i>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-brand-blue">Top Devoluções</span>
+                <span className={`text-[10px] font-bold uppercase tracking-wider ${rankingCategory === 'returned' ? 'text-brand-blue' : 'text-slate-500'}`}>Top Devoluções</span>
                 <h3 className="text-sm font-extrabold text-brand-dark">Mais Devolveram</h3>
                 <p className="text-xs text-slate-500">Heróis do campus</p>
               </div>
             </div>
-            <i className="bx bx-chevron-right text-xl text-brand-blue"></i>
+            <i className={`bx bx-chevron-right text-xl ${rankingCategory === 'returned' ? 'text-brand-blue' : 'text-slate-400'}`}></i>
           </button>
 
           <button
@@ -209,12 +261,12 @@ export default function RankPage() {
                 <i className="bx bx-search"></i>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Top Localizadores</span>
+                <span className={`text-[10px] font-bold uppercase tracking-wider ${rankingCategory === 'found' ? 'text-brand-blue' : 'text-slate-500'}`}>Top Localizadores</span>
                 <h3 className="text-sm font-extrabold text-brand-dark">Mais Acharam</h3>
                 <p className="text-xs text-slate-500">Guardiões dos blocos</p>
               </div>
             </div>
-            <i className="bx bx-chevron-right text-xl text-slate-400"></i>
+            <i className={`bx bx-chevron-right text-xl ${rankingCategory === 'found' ? 'text-brand-blue' : 'text-slate-400'}`}></i>
           </button>
 
           <button
@@ -230,12 +282,12 @@ export default function RankPage() {
                 <i className="bx bx-help-circle"></i>
               </div>
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Mais Distraídos</span>
+                <span className={`text-[10px] font-bold uppercase tracking-wider ${rankingCategory === 'lost' ? 'text-brand-blue' : 'text-slate-500'}`}>Mais Distraídos</span>
                 <h3 className="text-sm font-extrabold text-brand-dark">Mais Perderam</h3>
-                <p className="text-xs text-slate-500">Encontraram de volta</p>
+                <p className="text-xs text-slate-500">Publicações de perda</p>
               </div>
             </div>
-            <i className="bx bx-chevron-right text-xl text-slate-400"></i>
+            <i className={`bx bx-chevron-right text-xl ${rankingCategory === 'lost' ? 'text-brand-blue' : 'text-slate-400'}`}></i>
           </button>
         </div>
 
@@ -257,18 +309,38 @@ export default function RankPage() {
                     +20
                   </span>
                   <div>
-                    <h4 className="font-bold text-brand-dark text-xs">Devolução Presencial Confirmada</h4>
-                    <p className="text-slate-500 text-[11px]">+20 Unopoints para quem devolveu com validação por PIN de 6 dígitos (+5 Unopoints na entrega pela portaria).</p>
+                    <h4 className="font-bold text-brand-dark text-xs">Devolução Validada por PIN</h4>
+                    <p className="text-slate-500 text-[11px]">+20 Unopoints para quem devolveu com PIN de 6 dígitos (+5 pts para o estudante que concluiu o resgate).</p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5 p-2 rounded-lg bg-slate-50 border border-brand-gray">
+                  <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-800 font-extrabold flex items-center justify-center text-xs shrink-0 border border-amber-200">
+                    +15
+                  </span>
+                  <div>
+                    <h4 className="font-bold text-brand-dark text-xs">Devolução Direta Confirmada</h4>
+                    <p className="text-slate-500 text-[11px]">+15 Unopoints ao confirmar a devolução direta de um item achado.</p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-2.5 p-2 rounded-lg bg-slate-50 border border-brand-gray">
                   <span className="w-7 h-7 rounded-lg bg-blue-50 text-brand-blue font-extrabold flex items-center justify-center text-xs shrink-0 border border-blue-200">
+                    +5
+                  </span>
+                  <div>
+                    <h4 className="font-bold text-brand-dark text-xs">Publicar Item Achado</h4>
+                    <p className="text-slate-500 text-[11px]">+5 Unopoints ao cadastrar um pertence encontrado no campus.</p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5 p-2 rounded-lg bg-slate-50 border border-brand-gray">
+                  <span className="w-7 h-7 rounded-lg bg-purple-50 text-purple-700 font-extrabold flex items-center justify-center text-xs shrink-0 border border-purple-200">
                     +3
                   </span>
                   <div>
-                    <h4 className="font-bold text-brand-dark text-xs">Pista / Comentário Útil Confirmado</h4>
-                    <p className="text-slate-500 text-[11px]">+3 Unopoints quando o proprietário confirma que sua pista ajudou a encontrar o pertence.</p>
+                    <h4 className="font-bold text-brand-dark text-xs">Pista / Comentário Útil</h4>
+                    <p className="text-slate-500 text-[11px]">+1 Unopoint ao enviar uma pista e +3 Unopoints extras quando o autor confirma que ela ajudou.</p>
                   </div>
                 </div>
               </div>
@@ -311,15 +383,15 @@ export default function RankPage() {
                 </div>
               </div>
             ) : filteredLeaderboard.length === 0 ? (
-              <Card className="text-center py-16 px-4 space-y-3 animate-bob">
-                <div className="w-14 h-14 rounded-2xl bg-amber-50 text-brand-yellow mx-auto flex items-center justify-center text-3xl border border-amber-200 shadow-xs">
+              <Card className="text-center py-16 px-4 space-y-3">
+                <div className="w-14 h-14 rounded-2xl bg-amber-50 text-brand-yellow mx-auto flex items-center justify-center text-3xl border border-amber-200 shadow-xs animate-bob">
                   <i className="bx bx-trophy"></i>
                 </div>
-                <h3 className="font-extrabold text-base text-brand-dark">Nenhum guardião no ranking ainda</h3>
+                <h3 className="font-extrabold text-base text-brand-dark">Nenhum registro neste filtro ainda</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
                   {searchTerm
                     ? 'Nenhum estudante encontrado com o termo pesquisado.'
-                    : 'Ainda não há pontuações registradas. Os estudantes que devolverem pertences perdidos ou enviarem comentários úteis pontuarão aqui.'}
+                    : 'Ainda não há movimentações registradas para esta categoria e período. Experimente alternar para "Geral" ou outra categoria.'}
                 </p>
               </Card>
             ) : (
@@ -327,114 +399,144 @@ export default function RankPage() {
                 {/* Pódio dos 3 Primeiros - Animado em Cascata (Dealt Moment) */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-4">
                   {/* 2º Lugar - Entrada em cascata (delay: 0.1s) */}
-                  {top2 && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 30 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.35, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}
-                      className="order-2 sm:order-1 transform-gpu"
-                    >
-                      <Card className="text-center p-4 border-slate-300 space-y-2 relative">
-                        <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-extrabold text-xs flex items-center justify-center mx-auto absolute -top-3 left-1/2 -translate-x-1/2 ring-2 ring-white">
-                          2
-                        </div>
-                        <Avatar src={top2.avatarUrl} name={top2.name} size="md" className="mx-auto mt-2" />
-                        <div>
-                          <h4 className="font-bold text-xs sm:text-sm text-brand-dark truncate">{top2.name}</h4>
-                          <p className="text-[10px] text-slate-500 truncate">{top2.academicCourse}</p>
-                        </div>
-                        <div className="pt-1">
-                          <span className="text-lg font-extrabold text-slate-700">{top2.score} pts</span>
-                        </div>
-                      </Card>
-                    </motion.div>
-                  )}
+                  {top2 && (() => {
+                    const metric = getMetricDisplay(top2);
+                    return (
+                      <motion.div
+                        key={`p2-${period}-${rankingCategory}-${top2.id}`}
+                        initial={{ opacity: 0, y: 30 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, delay: 0.1, ease: [0.2, 0.8, 0.2, 1] }}
+                        className="order-2 sm:order-1 transform-gpu"
+                      >
+                        <Card className="text-center p-4 border-slate-300 space-y-2 relative">
+                          <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 font-extrabold text-xs flex items-center justify-center mx-auto absolute -top-3 left-1/2 -translate-x-1/2 ring-2 ring-white">
+                            2
+                          </div>
+                          <Avatar src={top2.avatarUrl} name={top2.name} size="md" className="mx-auto mt-2" />
+                          <div>
+                            <h4 className="font-bold text-xs sm:text-sm text-brand-dark truncate">{top2.name}</h4>
+                            <p className="text-[10px] text-slate-500 truncate">{top2.academicCourse}</p>
+                          </div>
+                          <div className="pt-1">
+                            <span className="text-lg font-extrabold text-slate-700">
+                              {metric.value} <span className="text-xs font-bold">{metric.unit}</span>
+                            </span>
+                            {metric.secondary && (
+                              <p className="text-[11px] text-slate-400 font-semibold">{metric.secondary}</p>
+                            )}
+                          </div>
+                        </Card>
+                      </motion.div>
+                    );
+                  })()}
 
                   {/* 1º Lugar (Destaque Amarelo Solar) - Entrada com destaque central (delay: 0.2s) */}
-                  {top1 && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 40 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.45, delay: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
-                      className="order-1 sm:order-2 transform-gpu"
-                    >
-                      <div className="bg-gradient-to-b from-amber-50 to-white border-2 border-brand-yellow rounded-custom p-5 text-center shadow-md space-y-2 relative -mt-4">
-                        <div className="w-8 h-8 rounded-full bg-brand-yellow text-brand-dark font-black text-sm flex items-center justify-center mx-auto absolute -top-4 left-1/2 -translate-x-1/2 shadow-xs ring-4 ring-white">
-                          <i className="bx bxs-crown text-base"></i>
+                  {top1 && (() => {
+                    const metric = getMetricDisplay(top1);
+                    return (
+                      <motion.div
+                        key={`p1-${period}-${rankingCategory}-${top1.id}`}
+                        initial={{ opacity: 0, y: 40 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.45, delay: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
+                        className={`order-1 sm:order-2 transform-gpu ${!top2 ? 'sm:col-start-2' : ''}`}
+                      >
+                        <div className="bg-gradient-to-b from-amber-50 to-white border-2 border-brand-yellow rounded-custom p-5 text-center shadow-md space-y-2 relative -mt-4">
+                          <div className="w-8 h-8 rounded-full bg-brand-yellow text-brand-dark font-black text-sm flex items-center justify-center mx-auto absolute -top-4 left-1/2 -translate-x-1/2 shadow-xs ring-4 ring-white">
+                            <i className="bx bxs-crown text-base"></i>
+                          </div>
+                          <Avatar src={top1.avatarUrl} name={top1.name} size="lg" className="mx-auto mt-2 ring-2 ring-brand-yellow" />
+                          <div>
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 bg-brand-yellow px-2 py-0.5 rounded-md">
+                              {leaderBadgeLabel}
+                            </span>
+                            <h3 className="font-extrabold text-sm sm:text-base text-brand-dark mt-1 truncate">{top1.name}</h3>
+                            <p className="text-xs text-slate-500 truncate">{top1.academicCourse}</p>
+                          </div>
+                          <div className="pt-2 border-t border-amber-200/60">
+                            <span className="text-2xl font-black text-amber-900">{metric.value}</span>
+                            <span className="text-xs text-amber-800 font-bold ml-1">{metric.unit}</span>
+                            {metric.secondary && (
+                              <p className="text-[11px] text-amber-700 font-semibold mt-0.5">{metric.secondary}</p>
+                            )}
+                          </div>
                         </div>
-                        <Avatar src={top1.avatarUrl} name={top1.name} size="lg" className="mx-auto mt-2 ring-2 ring-brand-yellow" />
-                        <div>
-                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800 bg-brand-yellow px-2 py-0.5 rounded-md">
-                            LÍDER DO CAMPUS
-                          </span>
-                          <h3 className="font-extrabold text-sm sm:text-base text-brand-dark mt-1 truncate">{top1.name}</h3>
-                          <p className="text-xs text-slate-500 truncate">{top1.academicCourse}</p>
-                        </div>
-                        <div className="pt-2 border-t border-amber-200/60">
-                          <span className="text-2xl font-black text-amber-900">{top1.score}</span>
-                          <span className="text-xs text-amber-800 font-bold ml-1">pts</span>
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
+                      </motion.div>
+                    );
+                  })()}
 
                   {/* 3º Lugar - Entrada em cascata (delay: 0.3s) */}
-                  {top3 && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 30 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.35, delay: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
-                      className="order-3 sm:order-3 transform-gpu"
-                    >
-                      <Card className="text-center p-4 border-amber-200/80 space-y-2 relative">
-                        <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-900 font-extrabold text-xs flex items-center justify-center mx-auto absolute -top-3 left-1/2 -translate-x-1/2 ring-2 ring-white">
-                          3
-                        </div>
-                        <Avatar src={top3.avatarUrl} name={top3.name} size="md" className="mx-auto mt-2" />
-                        <div>
-                          <h4 className="font-bold text-xs sm:text-sm text-brand-dark truncate">{top3.name}</h4>
-                          <p className="text-[10px] text-slate-500 truncate">{top3.academicCourse}</p>
-                        </div>
-                        <div className="pt-1">
-                          <span className="text-lg font-extrabold text-amber-900">{top3.score} pts</span>
-                        </div>
-                      </Card>
-                    </motion.div>
-                  )}
+                  {top3 && (() => {
+                    const metric = getMetricDisplay(top3);
+                    return (
+                      <motion.div
+                        key={`p3-${period}-${rankingCategory}-${top3.id}`}
+                        initial={{ opacity: 0, y: 30 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.35, delay: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
+                        className="order-3 sm:order-3 transform-gpu"
+                      >
+                        <Card className="text-center p-4 border-amber-200/80 space-y-2 relative">
+                          <div className="w-6 h-6 rounded-full bg-amber-100 text-amber-900 font-extrabold text-xs flex items-center justify-center mx-auto absolute -top-3 left-1/2 -translate-x-1/2 ring-2 ring-white">
+                            3
+                          </div>
+                          <Avatar src={top3.avatarUrl} name={top3.name} size="md" className="mx-auto mt-2" />
+                          <div>
+                            <h4 className="font-bold text-xs sm:text-sm text-brand-dark truncate">{top3.name}</h4>
+                            <p className="text-[10px] text-slate-500 truncate">{top3.academicCourse}</p>
+                          </div>
+                          <div className="pt-1">
+                            <span className="text-lg font-extrabold text-amber-900">
+                              {metric.value} <span className="text-xs font-bold">{metric.unit}</span>
+                            </span>
+                            {metric.secondary && (
+                              <p className="text-[11px] text-amber-700/80 font-semibold">{metric.secondary}</p>
+                            )}
+                          </div>
+                        </Card>
+                      </motion.div>
+                    );
+                  })()}
                 </div>
 
                 {/* Tabela de Classificação do 4º em diante */}
                 <Card className="p-0 overflow-hidden">
                   <div className="p-4 border-b border-brand-gray flex items-center justify-between bg-slate-50/50">
                     <h3 className="font-bold text-xs uppercase tracking-wider text-slate-500">
-                      Classificação Geral ({filteredLeaderboard.length} Estudantes)
+                      Classificação Geral ({filteredLeaderboard.length} {filteredLeaderboard.length === 1 ? 'Estudante' : 'Estudantes'})
                     </h3>
                   </div>
 
                   <div className="divide-y divide-brand-gray">
-                    {restList.map((item, index) => (
-                      <div key={item.id} className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
-                        <div className="flex items-center gap-3">
-                          <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 font-extrabold text-xs flex items-center justify-center shrink-0">
-                            {index + 4}
-                          </span>
-                          <Avatar src={item.avatarUrl} name={item.name} size="sm" />
-                          <div>
-                            <h4 className="font-bold text-xs sm:text-sm text-brand-dark">{item.name}</h4>
-                            <p className="text-[11px] text-slate-500">{item.academicCourse}</p>
+                    {restList.map((item, index) => {
+                      const metric = getMetricDisplay(item);
+                      return (
+                        <div key={item.id} className="p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-slate-50 transition-colors">
+                          <div className="flex items-center gap-3">
+                            <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-600 font-extrabold text-xs flex items-center justify-center shrink-0">
+                              {index + 4}
+                            </span>
+                            <Avatar src={item.avatarUrl} name={item.name} size="sm" />
+                            <div>
+                              <h4 className="font-bold text-xs sm:text-sm text-brand-dark">{item.name}</h4>
+                              <p className="text-[11px] text-slate-500">{item.academicCourse}</p>
+                            </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-3">
-                          <div className="text-right">
-                            <span className="font-extrabold text-sm text-brand-dark">{item.score} pts</span>
-                            {item.returnedCount !== undefined && (
-                              <p className="text-[10px] text-slate-400">{item.returnedCount} devoluções</p>
-                            )}
+                          <div className="flex items-center gap-3">
+                            <div className="text-right">
+                              <span className="font-extrabold text-sm text-brand-dark">
+                                {metric.value} {metric.unit}
+                              </span>
+                              {metric.secondary && (
+                                <p className="text-[10px] text-slate-400">{metric.secondary}</p>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
 
                     {restList.length === 0 && (
                       <div className="p-6 text-center text-xs text-slate-400">

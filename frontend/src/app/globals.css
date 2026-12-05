@@ -28,7 +28,8 @@
   --color-brand-surface: #FFFFFF;
   --color-brand-bg: #F8F9FA;
 
-  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), sans-serif;
+  --radius-custom: 1rem;
 }
 
 /* Custom scrollbars */
